@@ -20,7 +20,10 @@ export default function App() {
   useEffect(() => {
     // Load initial data and subscribe to events that may trigger a reload
     load().catch(() => {})
-    useEditorStore.getState().reconcileAllTabs().catch(() => {})
+    useEditorStore
+      .getState()
+      .hydrateTabs()
+      .finally(() => useEditorStore.getState().reconcileAllTabs().catch(() => {}))
     const es = subscribeEvents({
       'root-added': () => load(),
       'root-removed': () => load(),

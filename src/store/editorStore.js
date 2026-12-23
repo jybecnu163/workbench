@@ -11,20 +11,28 @@ function loadEditor() {
     if (!parsed || !Array.isArray(parsed.tabs)) {
       return { tabs: [], activeKey: null }
     }
+    // 只恢复标签元数据，不持久化文件内容；内容在启动后由 hydrateTabs 从磁盘重载
     const tabs = parsed.tabs
       .filter(
         (t) =>
           t &&
           typeof t.key === 'string' &&
-          typeof t.path === 'string' &&
-          typeof t.content === 'string'
+          typeof t.rootId === 'string' &&
+          typeof t.path === 'string'
       )
       .map((t) => ({
-        ...t,
-        // 兼容旧版本持久化的标签，补上磁盘内容基线与冲突状态
-        diskContent: typeof t.diskContent === 'string' ? t.diskContent : t.content,
-        reloadVersion: typeof t.reloadVersion === 'number' ? t.reloadVersion : 0,
-        conflict: null
+        key: t.key,
+        rootId: t.rootId,
+        path: t.path,
+        name: t.name || t.path.split('/').pop(),
+        content: '',
+        diskContent: '',
+        dirty: false,
+        isImage: !!t.isImage,
+        language: t.language || detectLang(t.name || t.path),
+        reloadVersion: 0,
+        conflict: null,
+        hydrated: false
       }))
     const activeKey = tabs.some((t) => t.key === parsed.activeKey)
       ? parsed.activeKey
@@ -99,13 +107,51 @@ export const useEditorStore = create((set, get) => ({
       isImage: image,
       language: detectLang(name),
       reloadVersion: 0,
-      conflict: null
+      conflict: null,
+      hydrated: true
     }
     set((s) => ({
       tabs: [...s.tabs, tab],
       activeKey: key,
       pendingJump: line ? { key, line, ts: Date.now() } : null
     }))
+  },
+  /** 为从 localStorage 恢复的标签从磁盘加载内容；读取失败的标签自动移除 */
+  async hydrateTabs() {
+    const pending = get().tabs.filter((t) => !t.hydrated)
+    for (const tab of pending) {
+      if (tab.isImage) {
+        set((s) => ({
+          tabs: s.tabs.map((t) => (t.key === tab.key ? { ...t, hydrated: true } : t))
+        }))
+        continue
+      }
+      try {
+        const data = await apiGet(
+          '/fs/file?rootId=' +
+            encodeURIComponent(tab.rootId) +
+            '&path=' +
+            encodeURIComponent(tab.path)
+        )
+        const content = data.content
+        set((s) => ({
+          tabs: s.tabs.map((t) =>
+            t.key === tab.key
+              ? {
+                  ...t,
+                  content,
+                  diskContent: content,
+                  dirty: false,
+                  conflict: null,
+                  hydrated: true
+                }
+              : t
+          )
+        }))
+      } catch {
+        get().close(tab.key)
+      }
+    }
   },
   setActive(key) {
     set({ activeKey: key })
@@ -344,14 +390,34 @@ export const useEditorStore = create((set, get) => ({
   }
 }))
 
+/** 只持久化标签元数据，避免大文件内容撑爆 localStorage 配额 */
+export function serializeEditor() {
+  const { tabs, activeKey } = useEditorStore.getState()
+  const meta = tabs.map((t) => ({
+    key: t.key,
+    rootId: t.rootId,
+    path: t.path,
+    name: t.name,
+    isImage: !!t.isImage,
+    language: t.language
+  }))
+  return JSON.stringify({ tabs: meta, activeKey })
+}
+
 let saveTimer = null
 function saveEditor() {
   try {
-    const { tabs, activeKey } = useEditorStore.getState()
-    // 冲突状态无需持久化，避免把磁盘副本写入 localStorage
-    const cleanTabs = tabs.map(({ conflict, ...rest }) => rest)
-    localStorage.setItem(TABS_KEY, JSON.stringify({ tabs: cleanTabs, activeKey }))
-  } catch {}
+    localStorage.setItem(TABS_KEY, serializeEditor())
+  } catch (e) {
+    console.warn('[editorStore] 持久化标签失败：', e)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('workbench:notify', {
+          detail: { type: 'error', message: '保存标签状态失败：本地存储空间不足' }
+        })
+      )
+    }
+  }
 }
 useEditorStore.subscribe((state, prev) => {
   if (state.tabs === prev.tabs && state.activeKey === prev.activeKey) return

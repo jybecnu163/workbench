@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 
 // 导入自定义的 API 函数
-import { streamChat, apiGet } from '../api'
+import { streamChat, apiGet } from '../api.js'
 
 // 定义存储模型的键名
 const MODEL_KEY = 'workbench.ai.model'
@@ -191,15 +191,37 @@ export const useAIStore = create((set, get) => ({
   }
 }))
 
+// 对话历史持久化上限：保留最近 60 条且总字符不超过 500KB，避免撑爆 localStorage
+const MAX_MESSAGES = 60
+const MAX_MESSAGE_CHARS = 500 * 1024
+export function trimMessages(messages) {
+  let list = messages.slice(-MAX_MESSAGES)
+  let total = list.reduce((sum, m) => sum + (m.content?.length || 0), 0)
+  while (list.length > 1 && total > MAX_MESSAGE_CHARS) {
+    total -= list[0].content?.length || 0
+    list = list.slice(1)
+  }
+  return list
+}
+
 // 对话变化时防抖写入本地存储，页面卸载前立即保存
 let saveTimer = null
 function saveMessages() {
   try {
     localStorage.setItem(
       MESSAGES_KEY,
-      JSON.stringify(useAIStore.getState().messages)
+      JSON.stringify(trimMessages(useAIStore.getState().messages))
     )
-  } catch {}
+  } catch (e) {
+    console.warn('[aiStore] 持久化对话历史失败：', e)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('workbench:notify', {
+          detail: { type: 'error', message: '保存对话历史失败：本地存储空间不足' }
+        })
+      )
+    }
+  }
 }
 useAIStore.subscribe((state, prev) => {
   if (state.messages === prev.messages) return
