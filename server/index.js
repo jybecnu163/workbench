@@ -3,11 +3,11 @@
  * 具体业务逻辑均拆分到 config / routes / services 子模块中。
  */
 import express from 'express'
-import cors from 'cors'
 import path from 'path'
 import {fileURLToPath} from 'url'
 import {existsSync} from 'fs'
 import {PORT} from './config.js'
+import {initAuth, authMiddleware} from './auth.js'
 import {getWorkspace} from './workspace.js'
 import {watchAll} from './watcher.js'
 import {registerHealthRoutes} from './routes/health.js'
@@ -22,8 +22,8 @@ import {registerTerminalWs} from './routes/terminal.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 
-// 允许前端本地开发跨域访问，并解析较大 JSON 请求体（AI 写入文件需要）
-app.use(cors())
+// 本机鉴权（Host/Origin/CORS/token），并解析较大 JSON 请求体（AI 写入文件需要）
+app.use(authMiddleware)
 app.use(express.json({limit: '10mb'}))
 
 // 按模块注册 API 路由
@@ -47,7 +47,8 @@ if (existsSync(distDir)) {
     })
 }
 
-// 启动服务，挂载本地终端 WebSocket，并根据工作目录配置启动文件监听
+// 初始化鉴权 token，启动服务，挂载本地终端 WebSocket，并根据工作目录配置启动文件监听
+await initAuth()
 const server = app.listen(PORT, '127.0.0.1', async () => {
     console.log('[server] http://127.0.0.1:' + PORT)
     const ws = await getWorkspace()

@@ -69,7 +69,7 @@ AI 可通过工具调用列目录、分段读取、创建/覆盖、局部修改�
 
 ## 说明
 
-后端仅监听 127.0.0.1，所有文件操作经过路径安全校验（realpath 防路径穿越与符号链接逃逸），只读目录在 API 层拒绝写入与删除。
+后端仅监听 127.0.0.1，所有 `/api` 请求经过 Host 白名单（防 DNS rebinding）、Origin/CORS 收紧与随机 token 校验（token 由 `/api/health` 在本机白名单内下发，前端自动握手），终端 WebSocket 同样校验 Host/Origin/token；所有文件操作经过路径安全校验（realpath 防路径穿越与符号链接逃逸），只读目录在 API 层拒绝写入与删除。
 
 终端 WebSocket 仅接受本机回环地址与本地 Origin 连接，与文件 API 共享安全边界；终端以当前用户身份直接启动 shell，不拼接用户命令。
 

@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { getAuthToken } from '../api.js'
 import '@xterm/xterm/css/xterm.css'
 
 /** 把 OSC 7 的 file URI 还原为本地路径（兼容 Windows 盘符） */
@@ -108,7 +109,9 @@ export default function TerminalPanel({ collapsed, onToggle }) {
         '/api/terminal/ws?cols=' +
         term.cols +
         '&rows=' +
-        term.rows
+        term.rows +
+        '&token=' +
+        encodeURIComponent(getAuthToken())
     )
     wsRef.current = ws
 

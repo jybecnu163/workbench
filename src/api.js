@@ -1,10 +1,45 @@
 const BASE = '/api'
+const TOKEN_KEY = 'workbench.auth.token'
+
+let authToken = ''
+let bootstrapPromise = null
+
+/** 从 /api/health 获取本机鉴权 token（仅本机 Host/Origin 可访问） */
+export function bootstrapAuth() {
+  if (authToken) return Promise.resolve(authToken)
+  if (bootstrapPromise) return bootstrapPromise
+  bootstrapPromise = fetch(BASE + '/health')
+    .then((res) => res.json())
+    .then((data) => {
+      authToken = data.token || ''
+      if (authToken) sessionStorage.setItem(TOKEN_KEY, authToken)
+      return authToken
+    })
+    .catch(() => {
+      bootstrapPromise = null
+      return ''
+    })
+  return bootstrapPromise
+}
+
+/** 获取当前 token，供终端 WebSocket 使用 */
+export function getAuthToken() {
+  return authToken || sessionStorage.getItem(TOKEN_KEY) || ''
+}
+
+function withToken(options = {}) {
+  return {
+    ...options,
+    headers: { ...(options.headers || {}), 'X-Workbench-Token': getAuthToken() }
+  }
+}
 
 /**
  * 统一请求封装：失败时在 Error 上附加 status 与响应体，便于调用方区分冲突等状态码。
  */
 async function request(url, options) {
-  const res = await fetch(BASE + url, options)
+  if (!getAuthToken()) await bootstrapAuth()
+  const res = await fetch(BASE + url, withToken(options))
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     const err = new Error(data.error || res.statusText)
@@ -86,7 +121,9 @@ export function apiDelete(url, body) {
  * @returns {EventSource} - The EventSource instance for subscribing to events.
  */
 export function subscribeEvents(handlers) {
-  const es = new EventSource(BASE + '/events')
+  const es = new EventSource(
+    BASE + '/events?token=' + encodeURIComponent(getAuthToken())
+  )
   Object.entries(handlers).forEach(([event, fn]) => {
     es.addEventListener(event, (e) => {
       try {
@@ -115,11 +152,12 @@ export async function streamChat(
 ) {
   let res
   try {
-    res = await fetch(BASE + '/ai/chat', {
+    if (!getAuthToken()) await bootstrapAuth()
+    res = await fetch(BASE + '/ai/chat', withToken({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
-    })
+    }))
   } catch (e) {
     onError && onError(e)
     return

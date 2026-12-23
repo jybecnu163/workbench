@@ -6,22 +6,7 @@
 import {WebSocketServer} from 'ws'
 import {spawnTerminal} from '../pty-service.js'
 import {saveTerminalState} from '../terminal-state.js'
-
-/** 只接受本机回环地址连接 */
-function isLocalAddress(addr) {
-    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1'
-}
-
-/** 仅允许浏览器本地开发/生产页面发起连接 */
-function isLocalOrigin(origin) {
-    if (!origin) return true
-    try {
-        const host = new URL(origin).hostname
-        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
-    } catch {
-        return false
-    }
-}
+import {authorizeUpgrade} from '../auth.js'
 
 /**
  * 将终端 WebSocket 服务挂载到现有 HTTP server。
@@ -39,10 +24,7 @@ export function registerTerminalWs(server) {
             return
         }
         if (url.pathname !== '/api/terminal/ws') return
-        if (!isLocalAddress(req.socket.remoteAddress) || !isLocalOrigin(req.headers.origin)) {
-            socket.destroy()
-            return
-        }
+        if (!authorizeUpgrade(req, socket)) return
         wss.handleUpgrade(req, socket, head, (ws) => {
             wss.emit('connection', ws, req)
         })

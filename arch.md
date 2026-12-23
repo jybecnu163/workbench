@@ -24,7 +24,7 @@
 ┌──────────────────────── Node.js 本地后端（Express 4，仅 127.0.0.1:3001） ────────────────────────────┐
 │ index.js：装配中间件、注册路由、托管 dist、启动 watchAll、挂载终端 WS                                  │
 │  ├─ routes/      health / git / workspace / fs / search / events / ai / terminal                     │
-│  ├─ services/    workspace · path-guard · watcher · git-service · search-service                    │
+│  ├─ services/    auth · workspace · path-guard · watcher · git-service · search-service             │
 │  │               terminal-service（系统终端打开）· terminal-state · pty-service · fs-service         │
 │  ├─ fs/          files.js（原子写盘、冲突检测、增删改）· browse.js                                   │
 │  ├─ ai/          chat.js（编排）· ollama.js（通信）· tools.js · prompts.js · parsers.js              │
@@ -255,8 +255,8 @@ event: error          data: {"message":"..."}
 
 # 6. 安全边界
 
-- 后端仅绑定 `127.0.0.1:PORT`，不暴露局域网；CORS 允许前端开发服务器访问。
-- 终端 WebSocket 额外校验本机回环地址与本地 Origin，与文件 API 共享同机信任边界。
+- 后端仅绑定 `127.0.0.1:PORT`，不暴露局域网；`server/auth.js` 的三层防护：Host 白名单（`127.0.0.1`/`localhost`/`[::1]` + PORT，阻断 DNS rebinding）、Origin/CORS 收紧（仅本机开发/生产页面）、随机 token（`data/auth-token`，由 `/api/health` 在本机白名单内下发，前端 `bootstrapAuth` 握手后注入所有 REST/SSE/WS 请求）。
+- 终端 WebSocket 复用 `authorizeUpgrade`，校验 Host/Origin/token，与文件 API 共享同机信任边界。
 - 所有文件操作基于 `rootId + relPath`，`path-guard.resolveSafe` 先对根目录 `realpath`，再 `path.resolve` 校验字符串不越界，再对目标 `realpath` 校验符号链接不逃逸；新建文件允许目标不存在（`ENOENT`）。
 - 只读根目录在 API 与 AI 工具层均拒绝写入、创建、重命名与删除。
 - 终端进程以当前用户身份直接 `pty.spawn(shell, args)`，不拼接用户命令字符串，无命令注入面。
