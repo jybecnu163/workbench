@@ -65,6 +65,11 @@ describe('path-guard.resolveSafe', () => {
       throw e
     }
     await assert.rejects(() => resolveSafe(root, 'escape-link/secret.txt'), /Symlink escapes root/)
+    // 目标不存在时，仍需对父目录链中的符号链接做 realpath 校验
+    await assert.rejects(
+      () => resolveSafe(root, 'escape-link/new-dir/deep.txt'),
+      /Symlink escapes root/
+    )
   })
 
   it('根目录本身为符号链接时以真实路径为边界', async () => {

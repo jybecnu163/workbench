@@ -33,8 +33,29 @@ export async function resolveSafe(rootPath, relPath) {
         }
         return real
     } catch (e) {
-        // 新建文件时目标还不存在，允许使用已通过字符串校验的路径
-        if (e.code === 'ENOENT') return normalizedTarget
+        // 目标不存在时（新建文件/目录），逐级向上找到最近的已存在祖先做 realpath 校验，
+        // 防止父目录链中的符号链接逃逸到根目录之外，再拼回剩余路径段。
+        if (e.code === 'ENOENT') {
+            const missing = [path.basename(normalizedTarget)]
+            let ancestor = path.dirname(normalizedTarget)
+            while (true) {
+                let real
+                try {
+                    real = await fs.realpath(ancestor)
+                } catch (err) {
+                    if (err.code !== 'ENOENT') throw err
+                    missing.unshift(path.basename(ancestor))
+                    const parent = path.dirname(ancestor)
+                    if (parent === ancestor) return normalizedTarget
+                    ancestor = parent
+                    continue
+                }
+                if (!real.startsWith(resolvedRoot + path.sep) && real !== resolvedRoot) {
+                    throw new Error('Symlink escapes root')
+                }
+                return path.join(real, ...missing)
+            }
+        }
         throw e
     }
 }
