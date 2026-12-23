@@ -1,7 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react'
 import {EditorView} from '@codemirror/view'
+import {ChangeSet} from '@codemirror/state'
 import {useEditorStore} from '../store/editorStore'
 import {createEditor} from '../editor/setup'
+import {minimalChanges} from '../editor/diff.js'
 import ConflictDialog from './ConflictDialog'
 
 export default function EditorArea() {
@@ -196,13 +198,19 @@ function CodeEditor({tab, onChange, onSave}) {
         const version = tab.reloadVersion || 0
         if (!view || version === lastReloadRef.current) return
         lastReloadRef.current = version
-        if (view.state.doc.toString() === tab.content) return
-        const pos = Math.min(view.state.selection.main.anchor, tab.content.length)
+        const oldText = view.state.doc.toString()
+        if (oldText === tab.content) return
+        // 用最小 diff 应用外部变更，并映射光标/选区，避免全文替换造成跳变
+        const change = minimalChanges(oldText, tab.content)
+        const set = ChangeSet.of([change], oldText.length)
+        const main = view.state.selection.main
+        const anchor = set.map(main.anchor, 1)
+        const head = set.map(main.head, 1)
         applyingExternalRef.current = true
         try {
             view.dispatch({
-                changes: {from: 0, to: view.state.doc.length, insert: tab.content},
-                selection: {anchor: pos}
+                changes: set,
+                selection: {anchor, head}
             })
         } finally {
             applyingExternalRef.current = false
