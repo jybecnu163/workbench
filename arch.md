@@ -1,243 +1,277 @@
+# Local Workbench 架构说明
+
+本文描述当前代码库的实际实现，与 `server/` 和 `src/` 目录保持一致。
+
 # 1. 总体架构
+
 ```text
-┌──────────────────────────── 浏览器 UI（localhost） ────────────────────────────┐
-│  TopBar / Toolbar                                                             │
-│  ┌──────────────┐   ┌──────────────────────────┐   ┌──────────────────────┐  │
-│  │ 左侧 Project │◀─▶│ 中间 Editor（多标签页）   │◀─▶│ 右侧 AI Assistant    │  │
-│  │ 多根目录树    │拖拽│ CodeMirror 6             │拖拽│ 对话 + 工作目录管理  │  │
-│  │ 可折叠        │   │ 可折叠/自适应             │   │ 可折叠               │  │
-│  └──────────────┘   └──────────────────────────┘   └──────────────────────┘  │
-│  StatusBar：当前根目录、文件状态、AI 流式状态                                  │
-└───────────────────────────────────────────────────────────────────────────────┘
-        │ HTTP REST        │ SSE/WebSocket          │ 静态资源
-        ▼                  ▼                        ▼
-┌──────────────────────── Node.js 本地后端（127.0.0.1） ────────────────────────┐
-│ Fastify/Express + TypeScript                                                  │
-│  ├─ Auth Guard（启动 token，仅本机）                                           │
-│  ├─ WorkspaceService：多根目录配置、增删、只读、AI 上下文开关                  │
-│  ├─ FileService：目录树懒加载、文件读写、路径安全校验                          │
-│  ├─ Watcher：chokidar 监听多个根目录，推送文件变更                             │
-│  ├─ AIService：LLM 代理、SSE 流式输出、工具调用（受根目录授权约束）            │
-│  └─ ConfigStore：workspace.json 持久化到用户配置目录                           │
-└───────────────────────────────────────────────────────────────────────────────┘
-        │ fs/promises、chokidar、LLM API
-        ▼
-   用户本地磁盘的多个工作目录 + LLM 服务
+┌──────────────────────────── 浏览器 UI（localhost:5173 或 127.0.0.1:3001） ────────────────────────────┐
+│  TopBar（左右面板与终端切换按钮）                                                                      │
+│  ┌───────────────────── 垂直 PanelGroup ─────────────────────────────────────────────┐              │
+│  │ ┌───────── 水平 PanelGroup（三栏可拖拽/折叠） ───────────────────────────────────┐ │              │
+│  │ │ LeftPanel         │ EditorArea               │ AIPanel                         │ │              │
+│  │ │ ├ 项目 FileTree   │ ├ TabBar（右键关闭菜单）  │ ├ AI 对话 / 工作目录 切换       │ │              │
+│  │ │ └ 搜索 SearchPanel│ ├ CodeMirror 6 / 图片预览 │ ├ 模型选择器 + 附件 + 流式消息   │ │              │
+│  │ │                   │ └ ConflictDialog          │ └ WorkspaceRootsPanel           │ │              │
+│  │ └───────────────────┴───────────────────────────┴─────────────────────────────────┘ │              │
+│  │ ─────────────────── 水平 ResizeHandle ──────────────────────────────────────────── │              │
+│  │ TerminalPanel（xterm.js + Fit/WebGL/WebLinks + cwd 展示）                            │              │
+│  │ └───────────────────────────────────────────────────────────────────────────────────┘              │
+│  StatusBar                                                                                            │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+        │ HTTP REST            │ SSE                    │ WebSocket             │ 静态资源（生产）
+        ▼                      ▼                        ▼                       ▼
+┌──────────────────────── Node.js 本地后端（Express 4，仅 127.0.0.1:3001） ────────────────────────────┐
+│ index.js：装配中间件、注册路由、托管 dist、启动 watchAll、挂载终端 WS                                  │
+│  ├─ routes/      health / git / workspace / fs / search / events / ai / terminal                     │
+│  ├─ services/    workspace · path-guard · watcher · git-service · search-service                    │
+│  │               terminal-service（系统终端打开）· terminal-state · pty-service · fs-service         │
+│  ├─ fs/          files.js（原子写盘、冲突检测、增删改）· browse.js                                   │
+│  ├─ ai/          chat.js（编排）· ollama.js（通信）· tools.js · prompts.js · parsers.js              │
+│  └─ config.js    公共常量与环境变量                                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+        │ fs/promises · chokidar · node-pty           │ HTTP/SSE
+        ▼                                             ▼
+   用户本地磁盘的多个工作目录                    本机 Ollama（127.0.0.1:11434）
 ```
 
-技术选型建议：
+技术选型（取自 `package.json`）：
 
-层	选型	理由
-后端	Node.js 20+、TypeScript、Fastify	轻量、SSE/WS 支持好、与前端同语言
-前端	React 18 + Vite + Zustand	组件化、状态管理清晰
-编辑器	CodeMirror 6	体积小、按语言懒加载
-布局	react-resizable-panels	原生支持拖拽、折叠、持久化
-文件监听	chokidar	跨平台、忽略规则成熟
-通信	REST + SSE；文件变更可用 SSE/WS	AI 流式用 SSE 最简单
-分发	pkg 打包单可执行文件	目标用户无需安装 Node.js
+| 层次   | 选型                                                         |
+|------|------------------------------------------------------------|
+| 后端   | Node.js 20+、ESM JavaScript、Express 4、cors、ws               |
+| 文件搜索 | fast-glob + `createReadStream` + readline 逐行扫描             |
+| 文件监听 | chokidar                                                   |
+| 终端   | node-pty + ws（后端）、@xterm/xterm + fit/webgl/web-links（前端）   |
+| 前端   | React 18 + Vite 5 + Zustand 4                              |
+| 编辑器  | CodeMirror 6（按需加载 JS/TS/JSON/Markdown/Python/HTML/CSS 语言包） |
+| 布局   | react-resizable-panels（垂直 + 水平嵌套，`autoSaveId` 持久化）         |
+| AI   | Ollama 本地模型，SSE 流式输出与原生/文本工具调用                             |
 
-# 2. 多工作目录的数据模型
-“右侧设置多个工作目录”落在右侧 AI 面板的 “工作区/上下文”折叠区，实际数据由后端 WorkspaceService 管理，左侧树同步展示。
+# 2. 数据模型与持久化
+
+## 2.1 工作区配置 `data/workspace.json`
+
+由 `server/workspace.js` 维护，进程内缓存 `state`，增删根目录时写回磁盘并同步 chokidar 监听：
 
 ```json
 {
   "workspaceId": "default",
-  "name": "我的工作台",
+  "name": "My Workbench",
   "roots": [
     {
-      "id": "root_a1",
-      "name": "frontend",
-      "path": "/Users/me/projects/web",
-      "color": "#4f8cff",
+      "id": "root_749fef71",
+      "name": "workbench",
+      "path": "D:/IdeaProject/buddy/workbench",
       "readOnly": false,
       "includeInAI": true,
-      "ignore": ["node_modules", ".git", "dist"]
-    },
-    {
-      "id": "root_b2",
-      "name": "backend",
-      "path": "/Users/me/projects/api",
-      "color": "#34c759",
-      "readOnly": true,
-      "includeInAI": false,
-      "ignore": ["node_modules", ".git"]
+      "ignore": ["node_modules", ".git", "dist", ".next", "build", ".DS_Store"]
     }
   ],
-  "activeRootId": "root_a1",
-  "aiContext": {
-    "includedRootIds": ["root_a1"],
-    "activeFile": { "rootId": "root_a1", "relPath": "src/App.tsx" }
-  }
+  "activeRootId": "root_749fef71"
 }
 ```
 
-关键点：
+- 文件唯一标识 = `rootId + ':' + relPath`，避免多根目录同名文件冲突。
+- 每个根目录可独立配置 `readOnly`、`includeInAI`、`ignore`。
+- 配置保存在项目内 `data/workspace.json`，通过 `data/` 目录与代码分离。
 
-文件唯一标识 = rootId + relPath，避免多个根目录下同名文件冲突。
+## 2.2 终端状态 `data/terminal.json`
 
-编辑器标签页显示 root 短名 / 文件名，例如 frontend/App.tsx。
+由 `server/terminal-state.js` 维护，写操作串行化避免并发 patch 覆盖：
 
-每个根目录可配置 只读、是否纳入 AI 上下文、忽略目录。
+```json
+{ "cwd": "D:/IdeaProject/buddy/workbench", "cols": 100, "rows": 30 }
+```
 
-配置持久化到用户配置目录（如 ~/.workbench/workspace.json），不污染项目目录。
+`cwd` 由 shell 的 OSC 7 序列自动上报并持久化，重连后作为新终端会话的初始目录；若目录已不存在，则回退到第一个授权工作目录或用户主目录。
+
+## 2.3 前端持久化（localStorage）
+
+| 键                          | 内容                                                |
+|----------------------------|---------------------------------------------------|
+| `workbench.editor.tabs`    | 打开的标签页、各自 `diskContent` 与 `reloadVersion`；冲突态不持久化 |
+| `workbench.ai.messages`    | AI 对话历史；手动清空时移除                                   |
+| `workbench.ai.model`       | 当前选中的本地模型名                                        |
+| `react-resizable-panels:*` | 由 `autoSaveId` 自动保存的面板尺寸与折叠状态                     |
 
 # 3. 前端架构
+
 ## 3.1 组件树
+
 ```text
-App
-├─ TopBar（工作区名、添加目录、打开设置）
-├─ PanelGroup direction="horizontal"
-│  ├─ Panel left（Project 工具窗口，collapsible）
-│  │  └─ FileTree：按 roots 分组，懒加载目录
-│  ├─ ResizeHandle
-│  ├─ Panel center（EditorArea）
-│  │  └─ TabBar + CodeMirror 6
-│  ├─ ResizeHandle
-│  └─ Panel right（AI Assistant 工具窗口，collapsible）
-│     ├─ WorkspaceRootsPanel（设置多个工作目录）
-│     ├─ ChatMessageList（流式渲染）
-│     └─ ChatInput
-└─ StatusBar
+src/
+├─ main.jsx                     入口，挂载 App
+├─ App.jsx                      垂直 PanelGroup + 快捷键 + SSE 事件分发
+├─ api.js                       fetch 封装（错误附带 status/data）、subscribeEvents、streamChat
+├─ styles.css                   全局深色主题样式
+├─ editor/setup.js              CodeMirror 6 实例与语言包
+├─ store/
+│  ├─ workspaceStore.js         roots、treeCache、treeVersion、loadDir、invalidateTree
+│  ├─ editorStore.js            tabs、activeKey、保存冲突检测、批量关闭
+│  └─ aiStore.js                消息、流式状态、模型列表、附件文件
+└─ components/
+   ├─ LeftPanel.jsx             项目 / 搜索标签切换（Ctrl+Shift+F）
+   ├─ FileTree.jsx              多根目录树、Git 状态着色、工具栏与右键文件操作
+   ├─ SearchPanel.jsx           跨文件搜索与替换面板
+   ├─ EditorArea.jsx            标签栏（含右键关闭菜单）、CodeEditor / ImageViewer
+   ├─ ConflictDialog.jsx        保存冲突弹窗与行级 LCS 差异视图
+   ├─ AIPanel.jsx               AI 对话 / 工作目录标签、模型选择器、附件区
+   ├─ WorkspaceRootsPanel.jsx   工作目录增删与只读/AI 上下文开关
+   └─ TerminalPanel.jsx         xterm.js 终端面板
 ```
 
-## 3.2 状态管理（Zustand）
-Store	内容
-workspaceStore	roots、activeRootId、目录树缓存、AI 上下文开关
-editorStore	打开的标签页、当前文件、内容、dirty 状态、保存状态
-layoutStore	左/中/右尺寸、左右折叠状态，持久化到 localStorage
-aiStore	会话消息、流式 token、工具调用状态、错误
-3.3 三栏拖拽与折叠
-使用 react-resizable-panels：
+## 3.2 状态管理要点
 
-```tsx
-<PanelGroup direction="horizontal" autoSaveId="workbench-layout">
-  <Panel collapsible minSize={12} defaultSize={20}>...</Panel>
-  <ResizeHandle />
-  <Panel minSize={30}>...</Panel>
-  <ResizeHandle />
-  <Panel collapsible minSize={15} defaultSize={28}>...</Panel>
-</PanelGroup>
-```
+- `workspaceStore`：`treeCache` 以 `rootId:relPath` 为键；`invalidateTree(rootId, relPath)` 清除该目录及子目录缓存并递增 `treeVersion`，驱动懒加载组件重新拉取。
+- `editorStore`：每个标签维护 `content`（编辑器当前内容）、`diskContent`（最近已知的磁盘基线）、`dirty`、`reloadVersion`（外部重载信号）、`conflict`（外部修改冲突）；模块级 `pendingSaves` 区分自身写盘与外部修改，`inflightChecks` 串行化同一文件的磁盘校验。
+- `aiStore`：通过 `streamChat` 消费 SSE 事件，追加助手回答与工具执行消息；发送消息时携带 `roots`、`activeFile`、`attachedFiles` 上下文。
 
-左右面板设置 collapsible，折叠后显示窄条/图标，类似 IDEA 工具窗口。
+## 3.3 布局与快捷键
 
-折叠按钮放在各面板标题栏；支持快捷键，如 Ctrl+B 左、Ctrl+Alt+B 右。
+外层 `PanelGroup direction="vertical"` 分为上部三栏区域与底部终端面板，中间以 `resize-handle-horizontal` 拖拽分隔；上部三栏嵌套 `PanelGroup direction="horizontal"`。左右与终端面板均 `collapsible`，尺寸由 `autoSaveId` 持久化。
 
-布局尺寸和折叠状态通过 autoSaveId 自动持久化。
-
-中间编辑器始终自适应剩余宽度；拖拽时 CodeMirror 自动重排。
+| 快捷键                 | 行为            |
+|---------------------|---------------|
+| Ctrl+S              | 保存当前标签（带冲突检测） |
+| Ctrl+Shift+F        | 切到左侧搜索面板      |
+| Ctrl+B / Ctrl+Alt+B | 切换左侧 / 右侧面板   |
+| Ctrl+`              | 切换底部终端面板      |
 
 # 4. 后端模块与 API
+
 ## 4.1 模块划分
+
 ```text
 server/
-├─ app.ts                 // Fastify 启动、静态资源、鉴权
-├─ auth/token.ts          // 启动生成随机 token，仅本机
-├─ workspace/
-│  ├─ workspace.service.ts
-│  └─ config.store.ts
+├─ config.js                 PORT、OLLAMA_HOST、MAX_TOOL_ROUNDS、ACTION_RE、GIT_STATUS_CATEGORY
+├─ index.js                  入口：Express、cors、json(10mb)、静态资源、路由注册、watchAll、registerTerminalWs
+├─ workspace.js              getWorkspace / addRoot / updateRoot / removeRoot / getRoot
+├─ path-guard.js             resolveSafe：realpath + path.resolve 防穿越与符号链接逃逸
+├─ watcher.js                chokidar 多根监听，广播 file-change（含 rootId/event/path/relPath）
+├─ git-service.js            git porcelain v1 -z 解析，兼容 status.relativePaths=true
+├─ search-service.js         buildMatcher / searchFiles / replaceOne / replaceAll
+├─ fs-service.js             聚合出口（保持旧导入路径）
 ├─ fs/
-│  ├─ file.service.ts     // 树、读、写
-│  ├─ path.guard.ts       // realpath 校验、防穿越、symlink 逃逸
-│  └─ watcher.ts          // chokidar 多根监听
+│  ├─ files.js               resolveFilePath / listDir / readFile / readFileSlice / writeFile /
+│  │                         deleteFile / createDir / renamePath / deletePath / atomicWriteFile / FileConflictError
+│  └─ browse.js              browseDir（内含 listDrives 盘符枚举）
+├─ terminal-service.js       openTerminal：按平台调用系统终端打开目录
+├─ terminal-state.js         getTerminalState / saveTerminalState
+├─ pty-service.js            spawnTerminal / cwdHook：node-pty 启动与 OSC 7 注入
 ├─ ai/
-│  ├─ ai.service.ts       // LLM 代理、SSE
-│  └─ context.builder.ts  // 当前文件 + 选中目录 + 勾选 roots
+│  ├─ index.js               聚合导出 chatStream / listModels
+│  ├─ chat.js                授权校验、上下文拼装、多轮工具调用、代码块兜底落盘
+│  ├─ ollama.js              createSender / listModels / streamOnce
+│  ├─ prompts.js             buildSystemPrompt / buildAttachmentNote
+│  ├─ parsers.js             JSON/松散工具对象/文本工具调用/代码块解析
+│  └─ tools.js               TOOLS 定义、actionLabel、resolveTarget、executeTool
 └─ routes/
-   ├─ workspace.routes.ts
-   ├─ fs.routes.ts
-   └─ ai.routes.ts
+   ├─ health.js  git.js  workspace.js  fs.js  search.js  events.js  ai.js  terminal.js
 ```
 
-## 4.2 核心 API
-方法	路径	说明
-GET	/api/workspace	获取工作区与 roots
-POST	/api/workspace/roots	添加工作目录 {path,name,readOnly,includeInAI}
-PATCH	/api/workspace/roots/:id	修改别名、只读、AI 上下文开关
-DELETE	/api/workspace/roots/:id	移除根目录（不删磁盘文件）
-GET	/api/fs/browse?path=	浏览本机目录，用于右侧选择目录
-GET	/api/fs/tree?rootId=&path=&depth=1	懒加载目录树
-GET	/api/fs/file?rootId=&path=	读取文件
-PUT	/api/fs/file	保存文件 {rootId,path,content}
-GET	/api/events	SSE：文件变更、根目录变更
-POST	/api/ai/chat	SSE 流式对话，携带 workspace 上下文
-AI 流式事件建议：
+## 4.2 HTTP API
+
+| 方法     | 路径                               | 说明                                                                                       |
+|--------|----------------------------------|------------------------------------------------------------------------------------------|
+| GET    | `/api/health`                    | 健康检查 `{ok:true}`                                                                         |
+| GET    | `/api/git/status`                | 每个 rootId 下文件的 Git 状态类别映射，供目录树着色                                                         |
+| GET    | `/api/workspace`                 | 获取工作区与 roots                                                                             |
+| POST   | `/api/workspace/roots`           | 添加工作目录，启动监听并广播 `root-added`                                                              |
+| PATCH  | `/api/workspace/roots/:id`       | 修改名称、只读、includeInAI 等属性                                                                  |
+| DELETE | `/api/workspace/roots/:id`       | 移除根目录（不删磁盘文件），停止监听并广播 `root-removed`                                                     |
+| GET    | `/api/fs/browse?path=`           | 浏览本机目录，用于添加工作目录弹窗                                                                        |
+| GET    | `/api/fs/tree?rootId=&path=`     | 懒加载目录树（目录在前、文件在后，按 ignore 过滤）                                                            |
+| GET    | `/api/fs/file?rootId=&path=`     | 读取文本文件全文（限制 5MB）                                                                         |
+| PUT    | `/api/fs/file`                   | 原子写入 `{rootId,path,content,expectedContent?}`；`expectedContent` 不符返回 409 + `diskContent` |
+| DELETE | `/api/fs/file`                   | 删除单个文件                                                                                   |
+| GET    | `/api/fs/image?rootId=&path=`    | 按 MIME 类型以二进制流返回图片                                                                       |
+| POST   | `/api/fs/dir`                    | 创建目录（含多级父目录）                                                                             |
+| POST   | `/api/fs/rename`                 | 重命名/移动文件或目录 `{rootId,path,newPath}`                                                      |
+| DELETE | `/api/fs/path`                   | 删除文件或递归删除目录                                                                              |
+| GET    | `/api/fs/absolute?rootId=&path=` | 获取规范化绝对路径，供复制路径使用                                                                        |
+| POST   | `/api/fs/open-terminal`          | 在系统终端中打开指定目录                                                                             |
+| POST   | `/api/fs/search`                 | 跨文件搜索，结果按文件分组                                                                            |
+| POST   | `/api/fs/replace`                | `mode:'one'` 单条替换 / `mode:'all'` 全部替换                                                    |
+| GET    | `/api/ai/models`                 | 获取 Ollama 已拉取模型列表                                                                        |
+| POST   | `/api/ai/chat`                   | SSE 流式对话与工具调用                                                                            |
+| GET    | `/api/events`                    | SSE：文件变更、根目录变更                                                                           |
+| WS     | `/api/terminal/ws`               | PTY 终端双向通信（仅本机回环）                                                                        |
+
+## 4.3 实时事件
+
+SSE `/api/events` 与 `/api/ai/chat` 事件：
 
 ```text
-event: token        data: {"text":"..."}
-event: tool_call    data: {"name":"read_file","args":{...}}
-event: tool_result  data: {"ok":true,"summary":"..."}
-event: done         data: {"usage":{...}}
-event: error        data: {"message":"..."}
+# /api/events
+event: file-change    data: {"rootId":"...","event":"change","path":"...","relPath":"..."}
+event: root-added     data: {"id":"...","name":"...","path":"..."}
+event: root-removed   data: {"id":"..."}
+
+# /api/ai/chat
+event: thinking       data: {"text":"..."}
+event: token          data: {"text":"..."}
+event: tool_call      data: {"name":"read_file","summary":"..."}
+event: tool_result    data: {"ok":true,"summary":"..."}
+event: done           data: {}
+event: error          data: {"message":"..."}
+```
+
+终端 WebSocket `/api/terminal/ws?cols=&rows=` 消息（JSON 文本帧）：
+
+```text
+客户端 -> 服务端：{type:'input', data}  {type:'resize', cols, rows}  {type:'cwd', cwd}
+服务端 -> 客户端：{type:'output', data} {type:'cwd', cwd} {type:'exit', code} {type:'error', message}
 ```
 
 # 5. 关键流程
-## 5.1 添加多个工作目录
-用户在右侧 AI 面板的“工作目录”区点击“添加目录”。
 
-前端调用 /api/fs/browse 选择本机目录，或直接输入绝对路径。
+## 5.1 外部文件变更与保存冲突
 
-后端 path.guard 校验路径存在、是目录、可访问，生成 rootId。
+1. chokidar 监听根目录，文件变化经 `events.emit('file-change', ...)` 由 `/api/events` 推送，`relPath` 为相对根目录的 `/` 分隔路径。
+2. `FileTree` 收到后防抖刷新 Git 状态并使变化目录的树缓存失效；`App.jsx` 分发给 `editorStore.handleExternalChange`。
+3. `handleExternalChange` 读取磁盘内容并与标签的 `diskContent` 对比：
+   - 与 `pendingSaves` 一致：视为自身保存，仅更新基线并清除 `dirty`。
+   - 无未保存更改：调用 `reloadFromDisk` 自动重载，`reloadVersion` 递增驱动 CodeEditor 同步文档且不标脏；文件被外部删除则关闭标签。
+   - 有未保存更改：标记 `conflict`，弹出 `ConflictDialog`，用户选择「覆盖磁盘（保留本地修改）」「放弃本地（加载磁盘内容）」或「查看差异」（LCS 行级 diff）。
+4. 保存时 `PUT /api/fs/file` 携带 `expectedContent = diskContent` 做乐观并发校验；若期间被外部修改，返回 409，前端同样进入冲突处理流程。
+5. `writeFile` 采用原子写盘：同目录临时文件 → `fsync` → `rename` → 尽力 `fsync` 目录；失败清理临时文件。watcher 忽略 `.wb-tmp-` 前缀的临时文件。
 
-WorkspaceService 写入配置，Watcher 开始监听该根目录。
+## 5.2 AI 对话与工具调用
 
-通过 SSE 广播 root-added，左侧树新增一个根分组，右侧列表更新。
+1. 前端 `AIPanel` 组装 `{roots, activeFile, attachedFiles}` 上下文，调用 `aiStore.send`。
+2. `chat.js` 的 `authorizedRoots` 从服务端 `workspace` 重新读取真实授权（忽略前端伪造的 `includeInAI`），`prompts.js` 构建系统提示与附件预览。
+3. `ollama.js` 以 `stream: true`、`tools: TOOLS` 调用 Ollama `/api/chat`，实时转发 `thinking`/`token`；原生 `tool_calls` 与文本 JSON 兜底解析（`parsers.js`）统一交给 `executeTool`。
+4. 工具集：`list_dir`、`read_file`、`write_file`、`patch_file`、`delete_file`，全部受 `path-guard` 与只读限制约束，`write_file` 还有防止内容误删的校验。最多 `MAX_TOOL_ROUNDS` 轮。
+5. 若模型只输出完整代码块而未调用写工具，`chat.js` 结合 `ACTION_RE` 与附件上下文执行代码块兜底落盘。
 
-## 5.2 打开与编辑文件
-左侧树点击文件 → GET /api/fs/file?rootId&path。
+## 5.3 终端会话与 cwd 持久化
 
-前端创建标签页，CodeMirror 按扩展名加载语言包。
+1. `ws` 连接升级时校验路径 `/api/terminal/ws`、远程地址为回环地址、Origin 为本地。
+2. `pty-service.spawnTerminal` 以当前用户身份启动本机 shell（Windows 优先 PowerShell，回退 cmd；POSIX 优先 `$SHELL`/zsh/bash，回退 sh），初始目录取 `terminal-state` 的持久化 `cwd`。
+3. 启动后注入 OSC 7 prompt hook：bash/zsh 用 `PROMPT_COMMAND`/`precmd`，PowerShell 用 `[Console]::Write` 直接写 char 27/7 以避开 ConPTY 转义问题；cmd 无 hook，可手动依赖前端 cwd 展示。
+4. 前端 `TerminalPanel` 从输出流跨 chunk 解析 OSC 7，上报 `{type:'cwd'}` 持久化，并同步工具栏显示；`ResizeObserver` 触发 `fit()` 与 `{type:'resize'}`。
+5. WebSocket 关闭时释放监听器并 `kill()` PTY 进程；折叠面板不关闭 WS，终端在后台保持运行。
 
-编辑后 dirty=true；Ctrl+S 调 PUT /api/fs/file。
+# 6. 安全边界
 
-保存前后端再次做路径安全校验；只读根目录拒绝写入。
+- 后端仅绑定 `127.0.0.1:PORT`，不暴露局域网；CORS 允许前端开发服务器访问。
+- 终端 WebSocket 额外校验本机回环地址与本地 Origin，与文件 API 共享同机信任边界。
+- 所有文件操作基于 `rootId + relPath`，`path-guard.resolveSafe` 先对根目录 `realpath`，再 `path.resolve` 校验字符串不越界，再对目标 `realpath` 校验符号链接不逃逸；新建文件允许目标不存在（`ENOENT`）。
+- 只读根目录在 API 与 AI 工具层均拒绝写入、创建、重命名与删除。
+- 终端进程以当前用户身份直接 `pty.spawn(shell, args)`，不拼接用户命令字符串，无命令注入面。
+- 目录浏览接口 `/api/fs/browse` 仅返回目录列表，不读取文件内容。
 
-保存成功广播 file-changed，其他标签页/树同步刷新。
+# 7. 设计要点总结
 
-## 5.3 AI 对话与工具调用
-前端发送消息，附带 includedRootIds、activeFile、选中目录。
-
-后端 context.builder 收集上下文：活动文件内容（超长截断）、目录树摘要、勾选根目录。
-
-AIService 调 LLM，SSE 流式返回 token。
-
-若模型发起工具调用，只允许操作 includeInAI=true 且非只读的根目录；read_file/list_dir/write_file 都经过 path.guard。
-
-写文件后通过 Watcher 或直接事件通知前端刷新编辑器；若文件有未保存修改，提示冲突。
-
-# 6. 安全与本地服务边界
-只监听 127.0.0.1，不暴露局域网。
-
-启动时生成随机 auth token，前端通过 URL 或 cookie 携带；所有 API 校验 token，防止其他网页调用 localhost 服务。
-
-所有文件操作基于 rootId + relPath，后端用 realpath 解析后确认仍在授权根目录内，拒绝 ../、符号链接逃逸。
-
-browse 接口仅返回目录列表，不读文件内容；仍要求 token。
-
-只读根目录在 API 层拒绝写入；AI 工具调用同样受约束。
-
-写操作可配置二次确认（尤其 AI 写文件）。
-
-# 7. 打包与分发
-用 pkg 或 nexe 把 Fastify 服务 + 前端静态产物 打包为单可执行文件：
-
-启动时：读取/创建用户配置目录 → 生成 token → 启动本地服务 → 自动打开浏览器 http://127.0.0.1:端口/?token=...。
-
-目标用户无需安装 Node.js，双击即可使用。
-
-工作目录由用户在右侧面板添加，路径指向其本机磁盘；程序升级只替换可执行文件，配置保留。
-
-可选提供 --port、--no-open 参数，便于高级用户集成。
-
-# 8. 设计要点总结
-需求	架构落点
-右侧设置多个工作目录	WorkspaceService 多根模型 + 右侧 WorkspaceRootsPanel
-左侧显示文件夹/文件列表	多根分组、懒加载 FileTree
-中间可编辑	CodeMirror 6 + 标签页 + dirty 状态
-三块可拖拽	react-resizable-panels + autoSaveId
-两侧可收起、类似 IDEA	collapsible Panel + 工具窗口标题栏/快捷键
-AI 对话框	SSE 流式 + 上下文构建 + 受控工具调用
-本地目录访问	Node.js 后端 fs + path.guard + 本机 token
-分发	pkg 单可执行文件，浏览器访问 localhost
-这套架构把“多工作目录”和“可拖拽可折叠三栏”作为一等公民，同时保持了 Node.js 全栈在文件操作和 AI 流式集成上的工程优势。
-
+| 需求             | 实现落点                                                                                       |
+|----------------|--------------------------------------------------------------------------------------------|
+| 多工作目录          | `workspace.js` 多根模型 + `WorkspaceRootsPanel` + `FileTree` 分组                                |
+| 文件树增删改与 Git 状态 | `FileTree.jsx` 工具栏/右键菜单 + `git-service.js` + `fs/files.js`                                 |
+| 跨文件搜索替换        | `search-service.js`（fast-glob + 流式读取）+ `SearchPanel.jsx`                                   |
+| 多标签编辑与右键关闭     | `EditorArea.jsx` + `editorStore.closeTabs`                                                 |
+| 外部变更与保存冲突      | `watcher.js` + `events.js` + `editorStore` 冲突检测 + `ConflictDialog.jsx` + `atomicWriteFile` |
+| 图片预览           | `/api/fs/image` 二进制流 + 前端图片 tab                                                            |
+| AI 流式对话与工具     | `ai/` 模块 + Ollama + `aiStore`                                                              |
+| 本地终端           | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx`                              |
+| 路径安全与只读约束      | `path-guard.js` + 各服务与路由的统一校验                                                              |

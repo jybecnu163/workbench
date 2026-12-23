@@ -5,3 +5,5 @@ data
 *.log
 .gen.js
 
+task-checklist.md
+todo.md
