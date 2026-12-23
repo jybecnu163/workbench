@@ -7,6 +7,14 @@ import {WebSocketServer} from 'ws'
 import {spawnTerminal} from '../pty-service.js'
 import {saveTerminalState} from '../terminal-state.js'
 import {authorizeUpgrade} from '../auth.js'
+import {registerCleanup} from '../shutdown.js'
+
+/** 活跃终端会话集合，退出时统一终止 PTY 子进程 */
+const sessions = new Set()
+registerCleanup(() => {
+    for (const session of sessions) session.cleanup()
+    sessions.clear()
+})
 
 /**
  * 将终端 WebSocket 服务挂载到现有 HTTP server。
@@ -84,11 +92,14 @@ export function registerTerminalWs(server) {
         const cleanup = () => {
             if (closed) return
             closed = true
+            sessions.delete(record)
             if (hookTimer) clearTimeout(hookTimer)
             dataSub.dispose()
             exitSub.dispose()
             if (proc.pid) proc.kill()
         }
+        const record = {cleanup}
+        sessions.add(record)
         ws.on('close', cleanup)
         ws.on('error', cleanup)
     })

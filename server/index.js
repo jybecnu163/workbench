@@ -8,6 +8,7 @@ import {fileURLToPath} from 'url'
 import {existsSync} from 'fs'
 import {PORT} from './config.js'
 import {initAuth, authMiddleware} from './auth.js'
+import {installShutdownHandlers, registerCleanup} from './shutdown.js'
 import {getWorkspace} from './workspace.js'
 import {watchAll} from './watcher.js'
 import {registerHealthRoutes} from './routes/health.js'
@@ -56,3 +57,15 @@ const server = app.listen(PORT, '127.0.0.1', async () => {
     console.log('[server] watching ' + ws.roots.length + ' root(s)')
 })
 registerTerminalWs(server)
+installShutdownHandlers()
+// 最后关闭 HTTP server，确保监听句柄在退出前释放
+registerCleanup(
+    () =>
+        new Promise((resolve) => {
+            if (!server.listening) return resolve()
+            server.close(() => resolve())
+            // 强制断开 SSE 等长连接，避免 server.close 无限等待
+            server.closeIdleConnections?.()
+            server.closeAllConnections?.()
+        })
+)

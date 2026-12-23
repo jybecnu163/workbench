@@ -5,6 +5,7 @@
 import chokidar from 'chokidar'
 import path from 'path'
 import {EventEmitter} from 'events'
+import {registerCleanup} from './shutdown.js'
 
 /** rootId -> chokidar 监听器，避免重复监听同一目录 */
 const watchers = new Map()
@@ -67,3 +68,9 @@ export function unwatchRoot(rootId) {
 export function watchAll(roots) {
     roots.forEach(watchRoot)
 }
+
+/** 停止全部文件监听，供进程退出时释放句柄 */
+export function unwatchAll() {
+    for (const id of [...watchers.keys()]) unwatchRoot(id)
+}
+registerCleanup(unwatchAll)
