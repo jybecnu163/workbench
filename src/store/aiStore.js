@@ -1,0 +1,211 @@
+// 导入 Zustand 库用于状态管理
+import { create } from 'zustand'
+
+// 导入自定义的 API 函数
+import { streamChat, apiGet } from '../api'
+
+// 定义存储模型的键名
+const MODEL_KEY = 'workbench.ai.model'
+// 定义存储对话历史的键名
+const MESSAGES_KEY = 'workbench.ai.messages'
+
+// 从本地存储恢复对话历史
+function loadMessages() {
+  try {
+    const raw = localStorage.getItem(MESSAGES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (m) =>
+        m &&
+        typeof m.content === 'string' &&
+        (m.content.length > 0 || m.role === 'user')
+    )
+  } catch {
+    return []
+  }
+}
+
+// 创建 Zustand store，用于管理与 AI 相关的状态和功能
+export const useAIStore = create((set, get) => ({
+  messages: loadMessages(), // 存储聊天消息，刷新后自动恢复
+  streaming: false, // 表示当前是否正在流式生成回答
+  status: '', // 当前操作状态的文本描述
+  models: [], // 支持的 AI 模型列表
+  model: localStorage.getItem(MODEL_KEY) || '', // 当前选中的 AI 模型
+  modelsError: '', // 加载模型时可能出现的错误信息
+  loadingModels: false, // 表示是否正在加载模型
+  panelTab: 'chat', // 当前显示的面板标签，可以是聊天或工具调用
+  attachedFiles: [], // 已附加的文件列表
+
+  // 设置当前显示的面板标签
+  setPanelTab(panelTab) {
+    set({ panelTab })
+  },
+
+  // 附加一个文件到状态中
+  attachFile(file) {
+    set((s) => ({
+      attachedFiles: s.attachedFiles.some((f) => f.key === file.key)
+        ? s.attachedFiles
+        : [...s.attachedFiles, file]
+    }))
+  },
+
+  // 移除一个已附加的文件
+  removeAttachedFile(key) {
+    set((s) => ({
+      attachedFiles: s.attachedFiles.filter((f) => f.key !== key)
+    }))
+  },
+
+  // 清空所有已附加的文件
+  clearAttachedFiles() {
+    set({ attachedFiles: [] })
+  },
+
+  // 手动清空对话历史，并移除本地存储
+  clearMessages() {
+    localStorage.removeItem(MESSAGES_KEY)
+    set({ messages: [], status: '' })
+  },
+
+  // 加载可用的 AI 模型
+  async loadModels() {
+    set({ loadingModels: true })
+    try {
+      const res = await apiGet('/ai/models')
+      const models = res.models || []
+      const saved = get().model
+      const model = models.some((m) => m.name === saved)
+        ? saved
+        : models[0]?.name || ''
+      if (model) localStorage.setItem(MODEL_KEY, model)
+      set({
+        models,
+        model,
+        modelsError: res.error || '',
+        loadingModels: false
+      })
+    } catch (e) {
+      set({ models: [], modelsError: e.message, loadingModels: false })
+    }
+  },
+
+  // 设置当前选中的 AI 模型
+  setModel(name) {
+    localStorage.setItem(MODEL_KEY, name)
+    set({ model: name })
+  },
+
+  // 发送消息到 AI 进行处理
+  async send(content, context) {
+    const userMsg = { role: 'user', content }
+    const suffix = Date.now() + '_' + Math.random().toString(36).slice(2)
+    const assistantId = 'a_' + suffix
+    const thinkingId = 't_' + suffix
+    const aiMsg = { id: assistantId, role: 'assistant', content: '' }
+    set((s) => ({
+      messages: [...s.messages, userMsg, aiMsg],
+      streaming: true,
+      status: '正在思考…'
+    }))
+    const messagesForApi = get()
+      .messages.slice(0, -1)
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .map((m) => ({ role: m.role, content: m.content }))
+    const findAssistant = (msgs) => msgs.findIndex((m) => m.id === assistantId)
+    const insertBeforeAssistant = (msg) =>
+      set((s) => {
+        const msgs = [...s.messages]
+        const idx = findAssistant(msgs)
+        msgs.splice(idx === -1 ? msgs.length : idx, 0, msg)
+        return { messages: msgs }
+      })
+    const appendThinking = (text) => {
+      set((s) => {
+        const msgs = [...s.messages]
+        let idx = msgs.findIndex((m) => m.id === thinkingId)
+        if (idx === -1) {
+          idx = findAssistant(msgs)
+          msgs.splice(idx === -1 ? msgs.length : idx, 0, {
+            id: thinkingId,
+            role: 'thinking',
+            content: ''
+          })
+        }
+        msgs[idx] = { ...msgs[idx], content: msgs[idx].content + text }
+        return { messages: msgs }
+      })
+    }
+
+    await streamChat(
+      { messages: messagesForApi, context, model: get().model },
+      {
+        onThinking: (text) => {
+          appendThinking(text)
+          set({ status: '正在思考…' })
+        },
+        onToken: (text) => {
+          set((s) => {
+            const msgs = [...s.messages]
+            const idx = findAssistant(msgs)
+            if (idx !== -1) {
+              msgs[idx] = { ...msgs[idx], content: msgs[idx].content + text }
+            }
+            return { messages: msgs }
+          })
+          set({ status: '正在生成回答…' })
+        },
+        onToolCall: (info) => {
+          insertBeforeAssistant({
+            role: 'tool',
+            content: '调用工具 · ' + info.name + '\n' + (info.summary || '')
+          })
+          set({ status: '正在执行：' + (info.summary || info.name) })
+        },
+        onToolResult: (info) => {
+          insertBeforeAssistant({
+            role: 'tool',
+            content: (info.ok ? '✓ ' : '✗ ') + (info.summary || '')
+          })
+          set({ status: info.ok ? '执行完成' : '执行失败' })
+        },
+        onDone: () => set({ streaming: false, status: '' }),
+        onError: (e) => {
+          set((s) => {
+            const msgs = [...s.messages]
+            const idx = findAssistant(msgs)
+            if (idx !== -1) {
+              msgs[idx] = {
+                ...msgs[idx],
+                content: msgs[idx].content + '\n[Error] ' + e.message
+              }
+            }
+            return { messages: msgs, streaming: false, status: '' }
+          })
+        }
+      }
+    )
+  }
+}))
+
+// 对话变化时防抖写入本地存储，页面卸载前立即保存
+let saveTimer = null
+function saveMessages() {
+  try {
+    localStorage.setItem(
+      MESSAGES_KEY,
+      JSON.stringify(useAIStore.getState().messages)
+    )
+  } catch {}
+}
+useAIStore.subscribe((state, prev) => {
+  if (state.messages === prev.messages) return
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(saveMessages, 100)
+})
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', saveMessages)
+}

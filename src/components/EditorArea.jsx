@@ -1,0 +1,235 @@
+import React, {useEffect, useRef, useState} from 'react'
+import {EditorView} from '@codemirror/view'
+import {useEditorStore} from '../store/editorStore'
+import {createEditor} from '../editor/setup'
+import ConflictDialog from './ConflictDialog'
+
+export default function EditorArea() {
+    const tabs = useEditorStore((s) => s.tabs)
+    const activeKey = useEditorStore((s) => s.activeKey)
+    const setActive = useEditorStore((s) => s.setActive)
+    const close = useEditorStore((s) => s.close)
+    const closeTabs = useEditorStore((s) => s.closeTabs)
+    const save = useEditorStore((s) => s.save)
+    const updateContent = useEditorStore((s) => s.updateContent)
+    const activeTab = tabs.find((t) => t.key === activeKey)
+    const [menu, setMenu] = useState(null)
+
+    useEffect(() => {
+        if (!menu) return
+        const closeMenu = () => setMenu(null)
+        const onKey = (e) => {
+            if (e.key === 'Escape') setMenu(null)
+        }
+        window.addEventListener('mousedown', closeMenu)
+        window.addEventListener('keydown', onKey)
+        return () => {
+            window.removeEventListener('mousedown', closeMenu)
+            window.removeEventListener('keydown', onKey)
+        }
+    }, [menu])
+
+    const menuIndex = menu ? tabs.findIndex((t) => t.key === menu.key) : -1
+
+    const runMenuAction = (action) => {
+        const key = menu?.key
+        const idx = menuIndex
+        setMenu(null)
+        if (idx < 0) return
+        if (action === 'close') closeTabs([key])
+        else if (action === 'close-others') {
+            closeTabs(tabs.filter((t) => t.key !== key).map((t) => t.key))
+        } else if (action === 'close-all') {
+            closeTabs(tabs.map((t) => t.key))
+        } else if (action === 'close-left') {
+            closeTabs(tabs.slice(0, idx).map((t) => t.key))
+        } else if (action === 'close-right') {
+            closeTabs(tabs.slice(idx + 1).map((t) => t.key))
+        }
+    }
+
+    const menuItems = [
+        {label: '关闭', action: 'close', disabled: false},
+        {label: '关闭所有', action: 'close-all', disabled: false},
+        {label: '关闭其他', action: 'close-others', disabled: tabs.length <= 1},
+        {sep: true},
+        {label: '关闭左侧', action: 'close-left', disabled: menuIndex <= 0},
+        {
+            label: '关闭右侧',
+            action: 'close-right',
+            disabled: menuIndex < 0 || menuIndex >= tabs.length - 1
+        }
+    ]
+
+    return (
+        <div className="editor-area">
+            <div className="tab-bar">
+                {tabs.map((tab) => (
+                    <div
+                        key={tab.key}
+                        className={'tab' + (tab.key === activeKey ? ' active' : '')}
+                        onClick={() => setActive(tab.key)}
+                        onContextMenu={(e) => {
+                            e.preventDefault()
+                            setActive(tab.key)
+                            setMenu({
+                                key: tab.key,
+                                x: Math.min(e.clientX, window.innerWidth - 170),
+                                y: Math.min(e.clientY, window.innerHeight - 190)
+                            })
+                        }}
+                        title={tab.path + '（右键更多关闭操作）'}
+                    >
+                        <span className="tab-name">{tab.name}</span>
+                        {tab.dirty && <span className="dirty-dot">●</span>}
+                        <span
+                            className="tab-close"
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                close(tab.key)
+                            }}
+                        >
+              ×
+            </span>
+                    </div>
+                ))}
+            </div>
+            {activeTab ? (
+                activeTab.isImage ? (
+                    <ImageViewer tab={activeTab}/>
+                ) : (
+                    <CodeEditor
+                        key={activeTab.key}
+                        tab={activeTab}
+                        onChange={(c) => updateContent(activeTab.key, c)}
+                        onSave={() => save(activeTab.key).catch(() => {
+                        })}
+                    />
+                )
+            ) : (
+                <div className="editor-empty">
+                    <div className="welcome">
+                        <h2>Local Workbench</h2>
+                        <p>从左侧选择文件开始编辑</p>
+                    </div>
+                </div>
+            )}
+            {menu && menuIndex >= 0 && (
+                <div
+                    className="tab-context-menu"
+                    style={{left: menu.x, top: menu.y}}
+                    onMouseDown={(e) => e.stopPropagation()}
+                >
+                    {menuItems.map((item, i) =>
+                        item.sep ? (
+                            <div className="tree-menu-sep" key={'sep' + i}/>
+                        ) : (
+                            <button
+                                key={item.action}
+                                disabled={item.disabled}
+                                onClick={() => runMenuAction(item.action)}
+                            >
+                                {item.label}
+                            </button>
+                        )
+                    )}
+                </div>
+            )}
+            <ConflictDialog/>
+        </div>
+    )
+}
+
+/** 图片预览：以二进制流加载并显示原始尺寸信息 */
+function ImageViewer({tab}) {
+    const src =
+        '/api/fs/image?rootId=' +
+        encodeURIComponent(tab.rootId) +
+        '&path=' +
+        encodeURIComponent(tab.path) +
+        '&v=' +
+        (tab.reloadVersion || 0)
+    return (
+        <div className="image-viewer">
+            <div className="image-toolbar">
+                <span>{tab.name}</span>
+                <a href={src} target="_blank" rel="noreferrer">
+                    新窗口打开
+                </a>
+            </div>
+            <div className="image-stage">
+                <img src={src} alt={tab.name}/>
+            </div>
+        </div>
+    )
+}
+
+function CodeEditor({tab, onChange, onSave}) {
+    const containerRef = useRef(null)
+    const viewRef = useRef(null)
+    const onChangeRef = useRef(onChange)
+    onChangeRef.current = onChange
+    // 外部磁盘重载时同步 CodeMirror 文档，但不触发本地内容变更回调
+    const applyingExternalRef = useRef(false)
+    const lastReloadRef = useRef(tab.reloadVersion || 0)
+    const pendingJump = useEditorStore((s) => s.pendingJump)
+
+    useEffect(() => {
+        if (!containerRef.current) return
+        const view = createEditor(containerRef.current, {
+            content: tab.content,
+            language: tab.language,
+            onChange: (c) => {
+                if (!applyingExternalRef.current) onChangeRef.current(c)
+            }
+        })
+        viewRef.current = view
+        lastReloadRef.current = tab.reloadVersion || 0
+        return () => {
+            view.destroy()
+            viewRef.current = null
+        }
+    }, [tab.key])
+
+    useEffect(() => {
+        const view = viewRef.current
+        const version = tab.reloadVersion || 0
+        if (!view || version === lastReloadRef.current) return
+        lastReloadRef.current = version
+        if (view.state.doc.toString() === tab.content) return
+        const pos = Math.min(view.state.selection.main.anchor, tab.content.length)
+        applyingExternalRef.current = true
+        try {
+            view.dispatch({
+                changes: {from: 0, to: view.state.doc.length, insert: tab.content},
+                selection: {anchor: pos}
+            })
+        } finally {
+            applyingExternalRef.current = false
+        }
+    }, [tab.reloadVersion, tab.content])
+
+    useEffect(() => {
+        const handler = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault()
+                onSave()
+            }
+        }
+        window.addEventListener('keydown', handler)
+        return () => window.removeEventListener('keydown', handler)
+    }, [onSave])
+
+    useEffect(() => {
+        if (!pendingJump || pendingJump.key !== tab.key || !viewRef.current) return
+        const line = Math.min(pendingJump.line, viewRef.current.state.doc.lines)
+        const pos = viewRef.current.state.doc.line(line).from
+        viewRef.current.dispatch({
+            selection: {anchor: pos},
+            effects: EditorView.scrollIntoView(pos, {y: 'center'})
+        })
+        viewRef.current.focus()
+    }, [pendingJump, tab.key])
+
+    return <div ref={containerRef} className="code-editor"/>
+}

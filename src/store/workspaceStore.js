@@ -1,0 +1,66 @@
+import { create } from 'zustand'
+import { apiGet, apiPost, apiPatch, apiDelete } from '../api'
+
+export const useWorkspaceStore = create((set, get) => ({
+  roots: [],
+  activeRootId: null,
+  treeCache: {},
+  treeVersion: 0,
+  loaded: false,
+  async load() {
+    const ws = await apiGet('/workspace')
+    set({ roots: ws.roots, activeRootId: ws.activeRootId, loaded: true })
+  },
+  async addRoot(payload) {
+    const root = await apiPost('/workspace/roots', payload)
+    set((s) => ({
+      roots: [...s.roots, root],
+      activeRootId: s.activeRootId || root.id
+    }))
+    return root
+  },
+  async updateRoot(id, patch) {
+    const root = await apiPatch('/workspace/roots/' + id, patch)
+    set((s) => ({
+      roots: s.roots.map((r) => (r.id === id ? root : r))
+    }))
+  },
+  async removeRoot(id) {
+    await apiDelete('/workspace/roots/' + id)
+    set((s) => ({
+      roots: s.roots.filter((r) => r.id !== id),
+      activeRootId:
+        s.activeRootId === id
+          ? s.roots.find((r) => r.id !== id)?.id || null
+          : s.activeRootId
+    }))
+  },
+  async loadDir(rootId, relPath) {
+    const key = rootId + ':' + relPath
+    const items = await apiGet(
+      '/fs/tree?rootId=' + rootId + '&path=' + encodeURIComponent(relPath)
+    )
+    set((s) => ({ treeCache: { ...s.treeCache, [key]: items } }))
+    return items
+  },
+  getDir(rootId, relPath) {
+    return get().treeCache[rootId + ':' + relPath]
+  },
+  /** 使某个目录及其子目录的缓存失效，并递增版本号触发重新加载 */
+  invalidateTree(rootId, relPath = '') {
+    set((s) => {
+      const prefix = rootId + ':'
+      const cache = {}
+      for (const [k, v] of Object.entries(s.treeCache)) {
+        if (!k.startsWith(prefix)) {
+          cache[k] = v
+          continue
+        }
+        const dir = k.slice(prefix.length)
+        if (!relPath || dir === relPath || dir.startsWith(relPath + '/')) continue
+        cache[k] = v
+      }
+      return { treeCache: cache, treeVersion: s.treeVersion + 1 }
+    })
+  }
+}))
