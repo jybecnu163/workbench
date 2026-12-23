@@ -93,7 +93,8 @@ export default function ConflictDialog() {
 
   if (!tab || !tab.conflict) return null
 
-  const { diskContent, deleted } = tab.conflict
+  const { diskContent, deleted, source } = tab.conflict
+  const byAi = source === 'ai'
   const diffRows = showDiff
     ? collapseContext(lineDiff(tab.content, deleted ? '' : diskContent))
     : []
@@ -123,8 +124,17 @@ export default function ConflictDialog() {
           {deleted ? '文件已被外部删除' : '文件已被外部修改'}
         </div>
         <div className="conflict-desc">
-          <strong>{tab.name}</strong> 在磁盘上已发生变化，而当前标签有未保存的更改。
-          请选择处理方式：
+          {byAi ? (
+            <>
+              <strong>{tab.name}</strong> 已被 AI 修改，而当前标签有你未保存的更改。
+              请选择保留哪一方的修改：
+            </>
+          ) : (
+            <>
+              <strong>{tab.name}</strong> 在磁盘上已发生变化，而当前标签有未保存的更改。
+              请选择处理方式：
+            </>
+          )}
         </div>
         {error && <div className="conflict-error">{error}</div>}
         {showDiff ? (

@@ -211,10 +211,12 @@ export const useEditorStore = create((set, get) => ({
     }
   },
   /** 标记某个标签存在外部修改冲突 */
-  markConflict(key, diskContent, deleted = false) {
+  markConflict(key, diskContent, deleted = false, source = 'external') {
     set((s) => ({
       tabs: s.tabs.map((t) =>
-        t.key === key ? { ...t, conflict: { diskContent, deleted } } : t
+        t.key === key
+          ? { ...t, conflict: { diskContent, deleted, source } }
+          : t
       )
     }))
   },
@@ -235,8 +237,8 @@ export const useEditorStore = create((set, get) => ({
       )
     }))
   },
-  /** 处理 SSE file-change：无脏数据自动重载，有脏数据标记冲突 */
-  handleExternalChange(rootId, relPath) {
+  /** 处理 SSE file-change：无脏数据自动重载，有脏数据标记冲突；source 区分 AI 写盘与外部修改 */
+  handleExternalChange(rootId, relPath, source = 'external') {
     if (!relPath) return Promise.resolve({ action: 'ignored' })
     const key = rootId + ':' + relPath
     if (inflightChecks.has(key)) return inflightChecks.get(key)
@@ -304,10 +306,20 @@ export const useEditorStore = create((set, get) => ({
           return { action: 'closed' }
         }
         get().reloadFromDisk(key, diskContent)
+        if (source === 'ai' && typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('workbench:notify', {
+              detail: {
+                type: 'info',
+                message: 'AI 已更新此文件：' + latest.name
+              }
+            })
+          )
+        }
         return { action: 'reloaded' }
       }
 
-      get().markConflict(key, diskContent, deleted)
+      get().markConflict(key, diskContent, deleted, source)
       return { action: 'conflict' }
     })().finally(() => inflightChecks.delete(key))
     inflightChecks.set(key, task)

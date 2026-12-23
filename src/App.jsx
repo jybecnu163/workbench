@@ -32,7 +32,7 @@ export default function App() {
           if (payload?.relPath) {
             useEditorStore
               .getState()
-              .handleExternalChange(payload.rootId, payload.relPath)
+              .handleExternalChange(payload.rootId, payload.relPath, payload.source)
               .catch(() => {})
           }
         }

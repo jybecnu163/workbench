@@ -11,6 +11,7 @@ import {
     writeFile
 } from '../fs-service.js'
 import {buildDiff, createProposal} from './proposals.js'
+import {markAiWrite} from './write-source.js'
 
 /** 暴露给 Ollama 的函数签名（JSON Schema 描述） */
 export const TOOLS = [
@@ -207,6 +208,7 @@ export async function applyToolDirect(name, args, roots, context) {
                 relPath,
                 content.slice(0, first) + args.replace + content.slice(first + args.find.length)
             )
+            markAiWrite(root.id, relPath)
             return {ok: true, rootId: root.id, path: relPath, patched: true}
         }
         if (name === 'write_file' || name === 'delete_file') {
@@ -227,6 +229,7 @@ export async function applyToolDirect(name, args, roots, context) {
             } else {
                 await deleteFile(root.id, relPath)
             }
+            markAiWrite(root.id, relPath)
             return {ok: true, rootId: root.id, path: relPath}
         }
         return {ok: false, rootId: root.id, error: '未知工具: ' + name}
