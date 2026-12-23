@@ -5,6 +5,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import crypto from 'crypto'
+import {atomicWriteFile} from './atomic-write.js'
 
 const DATA_DIR = path.resolve(process.cwd(), 'data')
 const CONFIG_FILE = path.join(DATA_DIR, 'workspace.json')
@@ -35,10 +36,10 @@ async function load() {
     return state
 }
 
-/** 将当前工作区状态写回磁盘 */
+/** 将当前工作区状态原子写回磁盘，避免崩溃导致配置损坏 */
 async function save() {
     await ensureDataDir()
-    await fs.writeFile(CONFIG_FILE, JSON.stringify(state, null, 2))
+    await atomicWriteFile(CONFIG_FILE, JSON.stringify(state, null, 2))
 }
 
 /**
