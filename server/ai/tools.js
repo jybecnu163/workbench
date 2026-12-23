@@ -10,6 +10,7 @@ import {
     readFileSlice,
     writeFile
 } from '../fs-service.js'
+import {buildDiff, createProposal} from './proposals.js'
 
 /** 暴露给 Ollama 的函数签名（JSON Schema 描述） */
 export const TOOLS = [
@@ -150,14 +151,13 @@ export function resolveTarget(args, roots, attachedFiles) {
 }
 
 /**
- * 执行一个工具调用，统一返回 {ok, ...} 结构。
- * 写操作会检查只读目录；覆盖写入还会阻止明显的内容误删。
+ * 直接执行工具（不做确认拦截），供提案批准流程调用。
  * @param {string} name 工具名
  * @param {Object} args 工具参数
  * @param {Array} roots 已授权工作目录
  * @param {Object} context 对话上下文
  */
-export async function executeTool(name, args, roots, context) {
+export async function applyToolDirect(name, args, roots, context) {
     const {rootId, relPath} = resolveTarget(
         args,
         roots,
@@ -230,6 +230,83 @@ export async function executeTool(name, args, roots, context) {
             return {ok: true, rootId: root.id, path: relPath}
         }
         return {ok: false, rootId: root.id, error: '未知工具: ' + name}
+    } catch (e) {
+        return {ok: false, rootId: root.id, path: relPath, error: e.message}
+    }
+}
+
+/**
+ * 判断写操作是否为破坏性操作，若是则生成待确认提案。
+ * @returns {Promise<Object|null>} 提案对象或 null
+ */
+async function destructiveProposal(name, args, root, relPath) {
+    if (name !== 'delete_file' && name !== 'write_file') return null
+    let current = ''
+    try {
+        current = await readFile(root.id, relPath)
+    } catch {
+    }
+    if (name === 'delete_file') {
+        return createProposal({
+            name,
+            args,
+            rootId: root.id,
+            relPath,
+            reason: '删除文件',
+            diff: buildDiff(current, '')
+        })
+    }
+    // 大幅覆盖：原文件超过 200 字符且新内容不足 30%，或删除超过一半内容
+    if (
+        typeof args.content === 'string' &&
+        current.length > 200 &&
+        args.content.length < current.length * 0.5
+    ) {
+        return createProposal({
+            name,
+            args,
+            rootId: root.id,
+            relPath,
+            reason: '大幅覆盖文件（内容显著减少）',
+            diff: buildDiff(current, args.content)
+        })
+    }
+    return null
+}
+
+/**
+ * 执行一个工具调用，统一返回 {ok, ...} 结构。
+ * 破坏性操作（delete_file / 大幅覆盖）不直接落盘，返回 pendingProposal 交给用户确认。
+ * @param {string} name 工具名
+ * @param {Object} args 工具参数
+ * @param {Array} roots 已授权工作目录
+ * @param {Object} context 对话上下文
+ */
+export async function executeTool(name, args, roots, context) {
+    const {rootId, relPath} = resolveTarget(
+        args,
+        roots,
+        context?.attachedFiles
+    )
+    const root = roots.find((r) => r.id === rootId)
+    if (!root) return {ok: false, error: '未授权的工作目录或缺少 rootId'}
+    if (root.readOnly && (name === 'write_file' || name === 'patch_file' || name === 'delete_file')) {
+        return {ok: false, rootId: root.id, path: relPath, error: '该工作目录为只读'}
+    }
+    try {
+        if (relPath && (name === 'delete_file' || name === 'write_file')) {
+            const proposal = await destructiveProposal(name, args, root, relPath)
+            if (proposal) {
+                return {
+                    ok: false,
+                    pendingProposal: true,
+                    proposal,
+                    rootId: root.id,
+                    path: relPath
+                }
+            }
+        }
+        return await applyToolDirect(name, args, roots, context)
     } catch (e) {
         return {ok: false, rootId: root.id, path: relPath, error: e.message}
     }

@@ -910,6 +910,55 @@ body {
 .root-item-actions button:hover { background: #3c3f41; }
 
 /* 外部修改冲突弹窗与差异视图 */
+/* AI 破坏性操作确认提案 */
+.ai-proposals {
+  padding: 8px 10px;
+  border-top: 1px solid #3c3f41;
+  background: #2b2d30;
+  max-height: 220px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-proposal {
+  background: #25262a;
+  border: 1px solid #6b5b1f;
+  border-radius: 5px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-proposal-title { color: #ffe07a; font-size: 12px; font-weight: 600; }
+.ai-proposal-path { color: #a0a0a8; font-size: 11px; }
+.ai-proposal-diff {
+  margin: 0;
+  background: #1e1f22;
+  border: 1px solid #3c3f41;
+  border-radius: 3px;
+  padding: 6px;
+  max-height: 110px;
+  overflow: auto;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px;
+  white-space: pre;
+  color: #d4d4d8;
+}
+.ai-proposal-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.ai-proposal-actions button {
+  background: #3c3f41;
+  border: none;
+  color: #d4d4d8;
+  padding: 4px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.ai-proposal-actions button:hover { background: #4a4d50; }
+.ai-proposal-actions button.primary { background: #4f8cff; color: #fff; }
+.ai-proposal-actions button.primary:hover { background: #3d7ae8; }
+
 .conflict-backdrop {
   position: fixed;
   inset: 0;

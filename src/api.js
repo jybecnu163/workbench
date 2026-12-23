@@ -148,7 +148,7 @@ export function subscribeEvents(handlers) {
  */
 export async function streamChat(
   body,
-  { onToken, onDone, onError, onToolCall, onToolResult }
+  { onToken, onDone, onError, onToolCall, onToolResult, onProposal, onThinking }
 ) {
   let res
   try {
@@ -187,8 +187,10 @@ export async function streamChat(
       try {
         const parsed = JSON.parse(data)
         if (event === 'token') onToken && onToken(parsed.text)
+        else if (event === 'thinking') onThinking && onThinking(parsed.text)
         else if (event === 'tool_call') onToolCall && onToolCall(parsed)
         else if (event === 'tool_result') onToolResult && onToolResult(parsed)
+        else if (event === 'proposal') onProposal && onProposal(parsed)
         else if (event === 'done') onDone && onDone()
         else if (event === 'error') onError && onError(new Error(parsed.message))
       } catch {}

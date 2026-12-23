@@ -4,7 +4,7 @@
  * 最终通过 SSE 把思考、回答和工具执行过程流式返回给前端。
  */
 import {getRoot} from '../workspace.js'
-import {ACTION_RE, MAX_TOOL_ROUNDS} from '../config.js'
+import {ACTION_RE, AI_CODEBLOCK_FALLBACK, MAX_TOOL_ROUNDS} from '../config.js'
 import {createSender, listModels, streamOnce} from './ollama.js'
 import {buildAttachmentNote, buildSystemPrompt} from './prompts.js'
 import {extractCodeBlock, parseArgs} from './parsers.js'
@@ -82,9 +82,10 @@ export async function chatStream({messages, context, model}, res) {
             const {content, toolCalls} = await streamOnce(conversation, chosen, send)
 
             if (!toolCalls.length) {
-                // 兜底一：模型只输出了完整代码块，直接写入附件文件
+                // 兜底一：模型只输出了完整代码块，需显式开启开关且仅对附件目标生效
                 const code = extractCodeBlock(content)
                 if (
+                    AI_CODEBLOCK_FALLBACK &&
                     context?.attachedFiles?.length &&
                     ACTION_RE.test(messages[messages.length - 1]?.content || '') &&
                     code.length > 200
@@ -177,11 +178,24 @@ export async function chatStream({messages, context, model}, res) {
                     summary: label
                 })
                 const result = await executeTool(call.name, call.args, roots, context)
-                send('tool_result', {
-                    ok: result.ok,
-                    summary: result.ok ? label + ' 完成' : label + ' 失败：' + result.error
-                })
-                conversation.push({role: 'tool', content: JSON.stringify(result)})
+                if (result.pendingProposal) {
+                    // 破坏性操作不直接落盘，把提案推给前端等待用户确认
+                    send('proposal', proposalPayload(result.proposal))
+                    conversation.push({
+                        role: 'tool',
+                        content: JSON.stringify({
+                            ok: false,
+                            pendingProposal: true,
+                            message: '该操作需要用户确认，已生成待确认提案'
+                        })
+                    })
+                } else {
+                    send('tool_result', {
+                        ok: result.ok,
+                        summary: result.ok ? label + ' 完成' : label + ' 失败：' + result.error
+                    })
+                    conversation.push({role: 'tool', content: JSON.stringify(result)})
+                }
                 if (call.name === 'read_file') hasRead = true
                 if (
                     call.name === 'write_file' ||
@@ -212,4 +226,17 @@ export async function chatStream({messages, context, model}, res) {
         send('error', {message: e.message})
     }
     res.end()
+}
+
+/** 构造推送给前端的提案摘要（不含完整 args.content，减小体积） */
+function proposalPayload(p) {
+    return {
+        id: p.id,
+        name: p.name,
+        rootId: p.rootId,
+        relPath: p.relPath,
+        reason: p.reason,
+        summary: p.summary,
+        diff: p.diff
+    }
 }

@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 
 // 导入自定义的 API 函数
-import { streamChat, apiGet } from '../api.js'
+import { streamChat, apiGet, apiPost } from '../api.js'
 
 // 定义存储模型的键名
 const MODEL_KEY = 'workbench.ai.model'
@@ -38,6 +38,49 @@ export const useAIStore = create((set, get) => ({
   loadingModels: false, // 表示是否正在加载模型
   panelTab: 'chat', // 当前显示的面板标签，可以是聊天或工具调用
   attachedFiles: [], // 已附加的文件列表
+  proposals: [], // 待用户确认的破坏性操作提案
+
+  // 移除一个待确认提案（批准或丢弃后调用）
+  removeProposal(id) {
+    set((s) => ({ proposals: s.proposals.filter((p) => p.id !== id) }))
+  },
+
+  // 批准并执行一个提案，结果作为工具消息追加到对话
+  async approveProposal(id, context) {
+    set({ status: '正在执行确认的操作…' })
+    try {
+      const res = await apiPost('/ai/proposals/' + encodeURIComponent(id) + '/approve', { context })
+      set((s) => ({
+        proposals: s.proposals.filter((p) => p.id !== id),
+        messages: [
+          ...s.messages,
+          {
+            role: 'tool',
+            content: (res.ok ? '✓ 已确认执行：' : '✗ 执行失败：') +
+              (res.ok ? '' : res.error || '')
+          }
+        ],
+        status: ''
+      }))
+    } catch (e) {
+      set((s) => ({
+        proposals: s.proposals.filter((p) => p.id !== id),
+        messages: [...s.messages, { role: 'tool', content: '✗ 执行失败：' + e.message }],
+        status: ''
+      }))
+    }
+  },
+
+  // 丢弃一个待确认提案
+  async discardProposal(id) {
+    try {
+      await apiPost('/ai/proposals/' + encodeURIComponent(id) + '/discard', {})
+    } catch {}
+    set((s) => ({
+      proposals: s.proposals.filter((p) => p.id !== id),
+      messages: [...s.messages, { role: 'tool', content: '已取消该操作' }]
+    }))
+  },
 
   // 设置当前显示的面板标签
   setPanelTab(panelTab) {
@@ -171,6 +214,14 @@ export const useAIStore = create((set, get) => ({
             content: (info.ok ? '✓ ' : '✗ ') + (info.summary || '')
           })
           set({ status: info.ok ? '执行完成' : '执行失败' })
+        },
+        onProposal: (proposal) => {
+          set((s) => ({
+            proposals: s.proposals.some((p) => p.id === proposal.id)
+              ? s.proposals
+              : [...s.proposals, proposal],
+            status: '有操作需要确认'
+          }))
         },
         onDone: () => set({ streaming: false, status: '' }),
         onError: (e) => {

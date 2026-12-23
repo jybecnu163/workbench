@@ -28,6 +28,9 @@ export default function AIPanel() {
   const attachedFiles = useAIStore((s) => s.attachedFiles)
   const removeAttachedFile = useAIStore((s) => s.removeAttachedFile)
   const clearMessages = useAIStore((s) => s.clearMessages)
+  const proposals = useAIStore((s) => s.proposals)
+  const approveProposal = useAIStore((s) => s.approveProposal)
+  const discardProposal = useAIStore((s) => s.discardProposal)
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const modelRef = useRef(null)
   const roots = useWorkspaceStore((s) => s.roots)
@@ -57,10 +60,9 @@ export default function AIPanel() {
     }
   }, [messages])
 
-  const handleSend = () => {
-    if (!input.trim() || streaming) return
+  const buildContext = () => {
     const activeTab = editorTabs.find((t) => t.key === activeKey)
-    const context = {
+    return {
       roots: roots.map((r) => ({
         id: r.id,
         name: r.name,
@@ -76,7 +78,11 @@ export default function AIPanel() {
         name: f.name
       }))
     }
-    send(input.trim(), context)
+  }
+
+  const handleSend = () => {
+    if (!input.trim() || streaming) return
+    send(input.trim(), buildContext())
     setInput('')
   }
 
@@ -136,6 +142,30 @@ export default function AIPanel() {
               </div>
             ))}
           </div>
+          {proposals.length > 0 && (
+            <div className="ai-proposals">
+              {proposals.map((p) => (
+                <div key={p.id} className="ai-proposal">
+                  <div className="ai-proposal-title">
+                    ⚠ 需要确认：{p.reason || p.name}
+                  </div>
+                  <div className="ai-proposal-path">
+                    {p.summary || (p.rootId + ':' + p.relPath)}
+                  </div>
+                  {p.diff && <pre className="ai-proposal-diff">{p.diff}</pre>}
+                  <div className="ai-proposal-actions">
+                    <button
+                      className="primary"
+                      onClick={() => approveProposal(p.id, buildContext())}
+                    >
+                      确认执行
+                    </button>
+                    <button onClick={() => discardProposal(p.id)}>取消</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="chat-input-area">
             {attachedFiles.length > 0 && (
               <div className="attached-files">
