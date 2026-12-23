@@ -120,7 +120,7 @@ export function apiDelete(url, body) {
  * @param {Object} handlers - An object mapping event names to handler functions.
  * @returns {EventSource} - The EventSource instance for subscribing to events.
  */
-export function subscribeEvents(handlers) {
+export function subscribeEvents(handlers, { onOpen, onReconnect } = {}) {
   const es = new EventSource(
     BASE + '/events?token=' + encodeURIComponent(getAuthToken())
   )
@@ -133,6 +133,13 @@ export function subscribeEvents(handlers) {
       }
     })
   })
+  let connectedOnce = false
+  es.onopen = () => {
+    // EventSource 自动重连时补齐断线期间错过的状态
+    if (connectedOnce && onReconnect) onReconnect()
+    connectedOnce = true
+    if (onOpen) onOpen()
+  }
   return es
 }
 
@@ -148,7 +155,7 @@ export function subscribeEvents(handlers) {
  */
 export async function streamChat(
   body,
-  { onToken, onDone, onError, onToolCall, onToolResult, onProposal, onThinking }
+  { onToken, onDone, onError, onToolCall, onToolResult, onProposal, onThinking, signal }
 ) {
   let res
   try {
@@ -156,10 +163,11 @@ export async function streamChat(
     res = await fetch(BASE + '/ai/chat', withToken({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal
     }))
   } catch (e) {
-    onError && onError(e)
+    onError && onError(e.name === 'AbortError' ? e : new Error('生成中断，可重试'))
     return
   }
   if (!res.ok) {
@@ -169,31 +177,48 @@ export async function streamChat(
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    const parts = buffer.split('\n\n')
-    buffer = parts.pop() || ''
-    for (const part of parts) {
-      const lines = part.split('\n')
-      let event = 'message'
-      let data = ''
-      for (const line of lines) {
-        if (line.startsWith('event: ')) event = line.slice(7)
-        else if (line.startsWith('data: ')) data += line.slice(6)
+  let finished = false
+  let sawError = false
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const parts = buffer.split('\n\n')
+      buffer = parts.pop() || ''
+      for (const part of parts) {
+        const lines = part.split('\n')
+        let event = 'message'
+        let data = ''
+        for (const line of lines) {
+          if (line.startsWith('event: ')) event = line.slice(7)
+          else if (line.startsWith('data: ')) data += line.slice(6)
+        }
+        if (!data) continue
+        try {
+          const parsed = JSON.parse(data)
+          if (event === 'token') onToken && onToken(parsed.text)
+          else if (event === 'thinking') onThinking && onThinking(parsed.text)
+          else if (event === 'tool_call') onToolCall && onToolCall(parsed)
+          else if (event === 'tool_result') onToolResult && onToolResult(parsed)
+          else if (event === 'proposal') onProposal && onProposal(parsed)
+          else if (event === 'done') {
+            finished = true
+            onDone && onDone()
+          } else if (event === 'error') {
+            sawError = true
+            onError && onError(new Error(parsed.message))
+          }
+        } catch {}
       }
-      if (!data) continue
-      try {
-        const parsed = JSON.parse(data)
-        if (event === 'token') onToken && onToken(parsed.text)
-        else if (event === 'thinking') onThinking && onThinking(parsed.text)
-        else if (event === 'tool_call') onToolCall && onToolCall(parsed)
-        else if (event === 'tool_result') onToolResult && onToolResult(parsed)
-        else if (event === 'proposal') onProposal && onProposal(parsed)
-        else if (event === 'done') onDone && onDone()
-        else if (event === 'error') onError && onError(new Error(parsed.message))
-      } catch {}
     }
+  } catch (e) {
+    if (e.name === 'AbortError') return
+    onError && onError(new Error('生成中断，可重试'))
+    return
+  }
+  // 流在收到 done/error 之前提前结束，说明连接中断
+  if (!finished && !sawError) {
+    onError && onError(new Error('生成中断，可重试'))
   }
 }

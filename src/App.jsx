@@ -24,18 +24,27 @@ export default function App() {
       .getState()
       .hydrateTabs()
       .finally(() => useEditorStore.getState().reconcileAllTabs().catch(() => {}))
-    const es = subscribeEvents({
-      'root-added': () => load(),
-      'root-removed': () => load(),
-      'file-change': (payload) => {
-        if (payload?.relPath) {
-          useEditorStore
-            .getState()
-            .handleExternalChange(payload.rootId, payload.relPath)
-            .catch(() => {})
+    const es = subscribeEvents(
+      {
+        'root-added': () => load(),
+        'root-removed': () => load(),
+        'file-change': (payload) => {
+          if (payload?.relPath) {
+            useEditorStore
+              .getState()
+              .handleExternalChange(payload.rootId, payload.relPath)
+              .catch(() => {})
+          }
+        }
+      },
+      {
+        // 重连成功后补齐断线期间错过的根目录与标签状态
+        onReconnect: () => {
+          load().catch(() => {})
+          useEditorStore.getState().reconcileAllTabs().catch(() => {})
         }
       }
-    })
+    )
     return () => es.close()
   }, [load])
 
