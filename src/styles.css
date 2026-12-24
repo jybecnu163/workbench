@@ -1825,3 +1825,125 @@ body {
   color: #6b6f76;
   cursor: not-allowed;
 }
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  z-index: 10000;
+}
+.palette {
+  width: min(560px, 90vw);
+  background: #25262a;
+  border: 1px solid #3c3f41;
+  border-radius: 6px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.palette-input-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #3c3f41;
+}
+.palette-input-row input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #e8e8ea;
+  padding: 10px 12px;
+  font-size: 14px;
+  outline: none;
+}
+.palette-input-row button {
+  background: transparent;
+  border: none;
+  color: #8b8f96;
+  padding: 0 12px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.palette-input-row button:hover {
+  color: #e8e8ea;
+}
+.palette-list {
+  max-height: 360px;
+  overflow: auto;
+  padding: 6px;
+}
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #d4d4d8;
+}
+.palette-item.active,
+.palette-item:hover {
+  background: #3c3f41;
+}
+.palette-item-title {
+  flex: 1;
+}
+.palette-item-category {
+  color: #8b8f96;
+  font-size: 11px;
+}
+.palette kbd {
+  background: #1e1f22;
+  border: 1px solid #4a4d50;
+  border-radius: 3px;
+  padding: 1px 6px;
+  color: #a0a0a8;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+}
+.palette-empty {
+  padding: 16px;
+  text-align: center;
+  color: #6b6f76;
+  font-size: 12px;
+}
+.palette-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid #3c3f41;
+  font-size: 13px;
+  font-weight: 600;
+}
+.palette-header button {
+  background: transparent;
+  border: none;
+  color: #8b8f96;
+  cursor: pointer;
+  font-size: 14px;
+}
+.palette-help {
+  padding: 8px 12px;
+  max-height: 360px;
+  overflow: auto;
+}
+.palette-help-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #313338;
+  font-size: 12px;
+}
+.palette-footer {
+  padding: 6px 12px;
+  border-top: 1px solid #3c3f41;
+  color: #6b6f76;
+  font-size: 11px;
+}

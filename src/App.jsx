@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import LeftPanel from './components/LeftPanel'
 import EditorArea from './components/EditorArea'
 import AIPanel from './components/AIPanel'
 import TerminalPanel from './components/TerminalPanel'
 import ToastContainer from './components/ToastContainer'
+import CommandPalette from './components/CommandPalette'
+import { buildCommands } from './components/commands'
 import { useWorkspaceStore } from './store/workspaceStore'
 import { useEditorStore } from './store/editorStore'
 import { subscribeEvents } from './api'
@@ -13,10 +15,13 @@ import { subscribeEvents } from './api'
 export default function App() {
   const load = useWorkspaceStore(s => s.load)
   const roots = useWorkspaceStore(s => s.roots)
+  const workspaces = useWorkspaceStore(s => s.workspaces)
+  const switchWorkspace = useWorkspaceStore(s => s.switchWorkspace)
   const leftRef = useRef(null)
   const rightRef = useRef(null)
   const terminalRef = useRef(null)
   const [terminalCollapsed, setTerminalCollapsed] = useState(false)
+  const [palette, setPalette] = useState({ open: false, mode: 'commands' })
 
   useEffect(() => {
     const warn = (action, e) => console.warn('[App] ' + action + ' 失败：', e)
@@ -81,6 +86,18 @@ export default function App() {
         e.preventDefault()
         toggleTerminal()
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        setPalette({ open: true, mode: 'commands' })
+      }
+      if (e.key === 'F1') {
+        e.preventDefault()
+        setPalette({ open: true, mode: 'commands' })
+      }
+      if (e.key === '?' && !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')) {
+        e.preventDefault()
+        setPalette({ open: true, mode: 'help' })
+      }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -109,6 +126,32 @@ export default function App() {
     if (p.isCollapsed()) p.expand()
     else p.collapse()
   }
+
+  const emitLeftTab = tab => window.dispatchEvent(new CustomEvent('workbench:left-tab', { detail: { tab } }))
+  const emitTerminalCommand = action =>
+    window.dispatchEvent(new CustomEvent('workbench:terminal-command', { detail: { action } }))
+
+  const commands = useMemo(
+    () =>
+      buildCommands({
+        toggleLeft,
+        toggleRight,
+        toggleTerminal,
+        showFiles: () => emitLeftTab('files'),
+        showSearch: () => emitLeftTab('search'),
+        showGit: () => emitLeftTab('git'),
+        save: () => {
+          const { activeKey, save } = useEditorStore.getState()
+          if (activeKey) save(activeKey).catch(() => {})
+        },
+        newTerminal: () => emitTerminalCommand('new'),
+        splitTerminal: () => emitTerminalCommand('split'),
+        showHelp: () => setPalette({ open: true, mode: 'help' }),
+        workspaces,
+        switchWorkspace: id => switchWorkspace(id).catch(() => {}),
+      }),
+    [workspaces, switchWorkspace]
+  )
 
   // Render the workbench layout
   return (
@@ -162,6 +205,12 @@ export default function App() {
         <span>目录数：{roots.length}</span>
       </div>
       <ToastContainer />
+      <CommandPalette
+        commands={commands}
+        open={palette.open}
+        initialMode={palette.mode}
+        onClose={() => setPalette(p => ({ ...p, open: false }))}
+      />
     </div>
   )
 }

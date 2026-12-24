@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect, useRef } from 'react'
 import TerminalSession from './TerminalSession'
 import { addSession, ensureSplit, removeSession } from './terminalSessions'
 
@@ -60,6 +60,18 @@ export default function TerminalPanel({ collapsed, onToggle }) {
 
   const restart = id => setRestartKeys(prev => ({ ...prev, [id]: (prev[id] || 0) + 1 }))
   const clear = id => setClearSignals(prev => ({ ...prev, [id]: (prev[id] || 0) + 1 }))
+
+  const commandsRef = useRef({})
+  commandsRef.current = { createSession, toggleSplit }
+  useEffect(() => {
+    const onCommand = e => {
+      const action = e.detail?.action
+      if (action === 'new') commandsRef.current.createSession()
+      else if (action === 'split') commandsRef.current.toggleSplit()
+    }
+    window.addEventListener('workbench:terminal-command', onCommand)
+    return () => window.removeEventListener('workbench:terminal-command', onCommand)
+  }, [])
 
   const renderSession = id => (
     <TerminalSession

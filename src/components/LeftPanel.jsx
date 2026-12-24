@@ -21,6 +21,14 @@ export default function LeftPanel() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
+  useEffect(() => {
+    const onTab = e => {
+      if (e.detail?.tab) setTab(e.detail.tab)
+    }
+    window.addEventListener('workbench:left-tab', onTab)
+    return () => window.removeEventListener('workbench:left-tab', onTab)
+  }, [])
+
   return (
     <div className="left-panel">
       <div className="left-tabs">

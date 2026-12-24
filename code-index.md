@@ -469,6 +469,10 @@
 
 `ProposalDialog({proposals, onApprove, onDiscard})`：逐块渲染 `hunks` 的增删行与统计，支持逐块勾选、全选/全不选，仅把选中分块 ID 传给 `approveProposal`。
 
+### `commands.js` / `CommandPalette.jsx` — 命令面板与快捷键帮助
+
+`SHORTCUTS` 集中列出实际快捷键；`buildCommands(actions)` 汇总可执行命令（含工作区切换）；`filterCommands` 支持子串/子序列模糊匹配；`CommandPalette` 支持 ↑↓/Enter/Esc 与快捷键帮助视图。
+
 ### `AIPanel.jsx` — AI 对话面板
 
 | 方法/组件           | 类型 | 说明                                                                                   |
