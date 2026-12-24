@@ -4,12 +4,20 @@ import { apiGet, apiPost, apiPatch, apiDelete } from '../api'
 export const useWorkspaceStore = create((set, get) => ({
   roots: [],
   activeRootId: null,
+  workspaces: [],
+  activeWorkspaceId: null,
   treeCache: {},
   treeVersion: 0,
   loaded: false,
   async load() {
     const ws = await apiGet('/workspace')
-    set({ roots: ws.roots, activeRootId: ws.activeRootId, loaded: true })
+    set({
+      roots: ws.roots,
+      activeRootId: ws.activeRootId,
+      workspaces: ws.workspaces || [],
+      activeWorkspaceId: ws.activeWorkspaceId || ws.workspaceId || null,
+      loaded: true,
+    })
   },
   async addRoot(payload) {
     const root = await apiPost('/workspace/roots', payload)
@@ -31,6 +39,25 @@ export const useWorkspaceStore = create((set, get) => ({
       roots: s.roots.filter(r => r.id !== id),
       activeRootId: s.activeRootId === id ? s.roots.find(r => r.id !== id)?.id || null : s.activeRootId,
     }))
+  },
+  async switchWorkspace(id) {
+    await apiPost('/workspace/switch', { id })
+    await get().load()
+    set(s => ({ treeCache: {}, treeVersion: s.treeVersion + 1 }))
+  },
+  async createWorkspace(name) {
+    await apiPost('/workspace/create', { name })
+    await get().load()
+    set(s => ({ treeCache: {}, treeVersion: s.treeVersion + 1 }))
+  },
+  async renameWorkspace(id, name) {
+    await apiPost('/workspace/rename', { id, name })
+    await get().load()
+  },
+  async deleteWorkspace(id) {
+    await apiPost('/workspace/delete', { id })
+    await get().load()
+    set(s => ({ treeCache: {}, treeVersion: s.treeVersion + 1 }))
   },
   async loadDir(rootId, relPath) {
     const key = rootId + ':' + relPath

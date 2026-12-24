@@ -58,18 +58,21 @@
 
 ### `server/workspace.js` — 工作区配置管理
 
-多根目录的增删改查，配置持久化到用户配置目录的 `workspace.json`，进程内以 `state` 缓存。
+多根目录与多工作区管理，配置持久化到用户配置目录的 `workspace.json`，进程内以 `state` 缓存；顶层 `roots/name` 与激活工作区保持同步，兼容旧单一工作区配置。
 
-| 方法                                           | 类型 | 说明                                                                   |
-| ---------------------------------------------- | ---- | ---------------------------------------------------------------------- |
-| `ensureDataDir()`                              | 内部 | 确保 `data/` 目录存在                                                  |
-| `load()`                                       | 内部 | 首次从磁盘加载配置，失败时初始化默认工作区                             |
-| `save()`                                       | 内部 | 将当前 `state` 写回 `workspace.json`                                   |
-| `getWorkspace()`                               | 导出 | 获取完整工作区对象                                                     |
-| `addRoot({path, name, readOnly, includeInAI})` | 导出 | 校验目录存在且未重复，生成 `root_<hex>` ID，设置默认 `ignore` 并持久化 |
-| `updateRoot(id, patch)`                        | 导出 | 合并更新指定根目录属性                                                 |
-| `removeRoot(id)`                               | 导出 | 移除根目录并维护 `activeRootId`                                        |
-| `getRoot(id)`                                  | 导出 | 按 ID 获取单个工作目录                                                 |
+| 方法                                                | 类型 | 说明                                                                   |
+| --------------------------------------------------- | ---- | ---------------------------------------------------------------------- |
+| `normalizeState(raw)`                               | 内部 | 补齐 `workspaces`/`activeWorkspaceId`，同步激活工作区到顶层            |
+| `load()` / `save()`                                 | 内部 | 首次从磁盘加载配置；写盘前同步激活工作区并原子写入                     |
+| `getWorkspace()`                                    | 导出 | 获取完整工作区对象                                                     |
+| `addRoot({path, name, readOnly, includeInAI})`      | 导出 | 校验目录存在且未重复，生成 `root_<hex>` ID，设置默认 `ignore` 并持久化 |
+| `updateRoot(id, patch)`                             | 导出 | 合并更新指定根目录属性                                                 |
+| `removeRoot(id)`                                    | 导出 | 移除根目录并维护 `activeRootId`                                        |
+| `getRoot(id)`                                       | 导出 | 按 ID 获取单个工作目录                                                 |
+| `listWorkspaces()`                                  | 导出 | 返回工作区摘要列表 `{id, name, rootCount}`                             |
+| `createWorkspace(name)`                             | 导出 | 新建并切换到空工作区                                                   |
+| `switchWorkspace(id)`                               | 导出 | 切换激活工作区并同步顶层                                               |
+| `renameWorkspace(id, name)` / `deleteWorkspace(id)` | 导出 | 重命名/删除工作区（至少保留一个）                                      |
 
 ### `server/path-guard.js` — 路径安全校验
 
@@ -275,16 +278,16 @@
 
 各模块统一导出 `register*Routes(app)` 或 `registerTerminalWs(server)` 完成挂载。
 
-| 文件           | 导出方法                       | 注册接口                                                                                 |
-| -------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
-| `health.js`    | `registerHealthRoutes(app)`    | `GET /api/health`                                                                        |
-| `git.js`       | `registerGitRoutes(app)`       | `GET /api/git/status`、`GET /api/git/changes`、`GET /api/git/diff`、`POST /api/git/stage | unstage | restore | commit` |
-| `workspace.js` | `registerWorkspaceRoutes(app)` | `GET /api/workspace`、`POST/PATCH/DELETE /api/workspace/roots[/:id]`                     |
-| `fs.js`        | `registerFsRoutes(app)`        | `GET /api/fs/browse                                                                      | tree    | file    | image   | absolute`、`PUT/DELETE /api/fs/file`、`POST /api/fs/dir | rename | open-terminal`、`DELETE /api/fs/path` |
-| `search.js`    | `registerSearchRoutes(app)`    | `POST /api/fs/search`、`POST /api/fs/replace`                                            |
-| `events.js`    | `registerEventRoutes(app)`     | `GET /api/events`（SSE，关闭时解绑监听）                                                 |
-| `ai.js`        | `registerAiRoutes(app)`        | `GET /api/ai/models`、`POST /api/ai/chat`                                                |
-| `terminal.js`  | `registerTerminalWs(server)`   | `WS /api/terminal/ws`（含内部辅助 `isLocalAddress`、`isLocalOrigin`、`send`）            |
+| 文件           | 导出方法                       | 注册接口                                                                                          |
+| -------------- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `health.js`    | `registerHealthRoutes(app)`    | `GET /api/health`                                                                                 |
+| `git.js`       | `registerGitRoutes(app)`       | `GET /api/git/status`、`GET /api/git/changes`、`GET /api/git/diff`、`POST /api/git/stage          | unstage | restore | commit` |
+| `workspace.js` | `registerWorkspaceRoutes(app)` | `GET /api/workspace`、`POST/PATCH/DELETE /api/workspace/roots[/:id]`、`POST /api/workspace/switch | create  | rename  | delete` |
+| `fs.js`        | `registerFsRoutes(app)`        | `GET /api/fs/browse                                                                               | tree    | file    | image   | absolute`、`PUT/DELETE /api/fs/file`、`POST /api/fs/dir | rename | open-terminal`、`DELETE /api/fs/path` |
+| `search.js`    | `registerSearchRoutes(app)`    | `POST /api/fs/search`、`POST /api/fs/replace`                                                     |
+| `events.js`    | `registerEventRoutes(app)`     | `GET /api/events`（SSE，关闭时解绑监听）                                                          |
+| `ai.js`        | `registerAiRoutes(app)`        | `GET /api/ai/models`、`POST /api/ai/chat`                                                         |
+| `terminal.js`  | `registerTerminalWs(server)`   | `WS /api/terminal/ws`（含内部辅助 `isLocalAddress`、`isLocalOrigin`、`send`）                     |
 
 ---
 

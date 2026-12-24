@@ -35,6 +35,14 @@ export default function App() {
       {
         'root-added': () => load().catch(e => warn('刷新工作区', e)),
         'root-removed': () => load().catch(e => warn('刷新工作区', e)),
+        'workspace-renamed': () => load().catch(e => warn('刷新工作区', e)),
+        'workspace-switched': () => {
+          load().catch(e => warn('切换工作区后刷新', e))
+          useEditorStore
+            .getState()
+            .reconcileAllTabs()
+            .catch(e => warn('切换工作区后同步标签', e))
+        },
         'file-change': payload => {
           if (payload?.relPath) {
             useEditorStore

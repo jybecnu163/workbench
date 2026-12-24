@@ -1212,6 +1212,38 @@ body {
   flex-direction: column;
   gap: 12px;
 }
+.workspace-switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.workspace-switcher select {
+  flex: 1;
+  min-width: 0;
+  background: #3c3f41;
+  color: #d4d4d8;
+  border: 1px solid #55585c;
+  border-radius: 3px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.workspace-switcher button {
+  background: #3c3f41;
+  border: 1px solid #55585c;
+  color: #d4d4d8;
+  border-radius: 3px;
+  padding: 3px 7px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.workspace-switcher button:hover:not(:disabled) {
+  background: #4f8cff;
+  color: #fff;
+}
+.workspace-switcher button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 .roots-header {
   display: flex;
   justify-content: space-between;

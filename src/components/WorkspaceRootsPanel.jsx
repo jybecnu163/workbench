@@ -11,6 +11,12 @@ const joinBrowsePath = (base, name) => {
 
 export default function WorkspaceRootsPanel() {
   const roots = useWorkspaceStore(s => s.roots)
+  const workspaces = useWorkspaceStore(s => s.workspaces)
+  const activeWorkspaceId = useWorkspaceStore(s => s.activeWorkspaceId)
+  const switchWorkspace = useWorkspaceStore(s => s.switchWorkspace)
+  const createWorkspace = useWorkspaceStore(s => s.createWorkspace)
+  const renameWorkspace = useWorkspaceStore(s => s.renameWorkspace)
+  const deleteWorkspace = useWorkspaceStore(s => s.deleteWorkspace)
   const addRoot = useWorkspaceStore(s => s.addRoot)
   const updateRoot = useWorkspaceStore(s => s.updateRoot)
   const removeRoot = useWorkspaceStore(s => s.removeRoot)
@@ -52,6 +58,47 @@ export default function WorkspaceRootsPanel() {
 
   return (
     <div className="roots-panel">
+      <div className="workspace-switcher">
+        <select
+          value={activeWorkspaceId || ''}
+          onChange={e => switchWorkspace(e.target.value).catch(err => setError(err.message))}
+        >
+          {workspaces.map(w => (
+            <option key={w.id} value={w.id}>
+              {w.name}（{w.rootCount}）
+            </option>
+          ))}
+        </select>
+        <button
+          title="新建工作区"
+          onClick={() => {
+            const name = prompt('新工作区名称', '工作区 ' + (workspaces.length + 1))
+            if (name !== null) createWorkspace(name).catch(err => setError(err.message))
+          }}
+        >
+          +
+        </button>
+        <button
+          title="重命名当前工作区"
+          onClick={() => {
+            const current = workspaces.find(w => w.id === activeWorkspaceId)
+            const name = prompt('重命名工作区', current?.name || '')
+            if (name !== null) renameWorkspace(activeWorkspaceId, name).catch(err => setError(err.message))
+          }}
+        >
+          ✎
+        </button>
+        <button
+          title="删除当前工作区"
+          disabled={workspaces.length <= 1}
+          onClick={() => {
+            if (confirm('删除当前工作区？不会删除磁盘文件'))
+              deleteWorkspace(activeWorkspaceId).catch(err => setError(err.message))
+          }}
+        >
+          ×
+        </button>
+      </div>
       <div className="roots-header">
         <span>工作目录（{roots.length}）</span>
         <button onClick={openAdd}>+ 添加</button>
