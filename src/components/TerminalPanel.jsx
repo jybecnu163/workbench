@@ -1,218 +1,129 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Terminal } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
-import { WebglAddon } from '@xterm/addon-webgl'
-import { WebLinksAddon } from '@xterm/addon-web-links'
-import { getAuthToken } from '../api.js'
-import '@xterm/xterm/css/xterm.css'
+import React, { useState, useCallback } from 'react'
+import TerminalSession from './TerminalSession'
+import { addSession, ensureSplit, removeSession } from './terminalSessions'
 
-/** 把 OSC 7 的 file URI 还原为本地路径（兼容 Windows 盘符） */
-function decodeOsc7Path(raw) {
-  try {
-    const u = new URL('file://' + raw)
-    let p = decodeURIComponent(u.pathname)
-    if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1).replace(/\//g, '\\')
-    return p
-  } catch {
-    return ''
-  }
+const STATUS_LABEL = {
+  connecting: '连接中',
+  error: '错误',
+  closed: '已退出',
 }
 
-/**
- * 从输出流中提取 OSC 7 上报的 cwd。
- * 返回 { cwd, carry }，carry 为尚未结束的序列片段，供下次调用续接。
- */
-function extractCwd(data, carry) {
-  const text = carry + data
-  const re = /\x1b\]7;file:\/\/([^\x07\x1b]*)(?:\x07|\x1b\\)/g
-  let cwd = ''
-  let m
-  let lastEnd = 0
-  while ((m = re.exec(text)) !== null) {
-    cwd = decodeOsc7Path(m[1]) || cwd
-    lastEnd = re.lastIndex
-  }
-  const rest = text.slice(lastEnd)
-  // 只保留可能未完成的 OSC 7 前缀，避免无限增长
-  const nextCarry = rest.includes('\x1b]7;') && rest.length < 512 ? rest : ''
-  return { cwd, carry: nextCarry }
-}
-
-/**
- * 底部终端面板：xterm.js 渲染 + node-pty 后端，支持中文宽字符与 cwd 自动持久化。
- * collapsed 时保持 WebSocket 连接，终端进程在后台继续运行。
- */
+/** 底部终端面板：支持多会话标签、左右分屏与折叠保持连接 */
 export default function TerminalPanel({ collapsed, onToggle }) {
-  const containerRef = useRef(null)
-  const termRef = useRef(null)
-  const fitRef = useRef(null)
-  const wsRef = useRef(null)
-  const sendResizeRef = useRef(null)
-  const [cwd, setCwd] = useState('')
-  const [status, setStatus] = useState('connecting')
-  const [restartKey, setRestartKey] = useState(0)
+  const [sessions, setSessions] = useState(() => [{ id: 1, name: '终端 1' }])
+  const [activeId, setActiveId] = useState(1)
+  const [splitId, setSplitId] = useState(null)
+  const [statuses, setStatuses] = useState({})
+  const [cwds, setCwds] = useState({})
+  const [restartKeys, setRestartKeys] = useState({})
+  const [clearSignals, setClearSignals] = useState({})
 
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
+  const handleStatus = useCallback((id, status) => {
+    setStatuses(prev => (prev[id] === status ? prev : { ...prev, [id]: status }))
+  }, [])
+  const handleCwd = useCallback((id, cwd) => {
+    setCwds(prev => (prev[id] === cwd ? prev : { ...prev, [id]: cwd }))
+  }, [])
 
-    const term = new Terminal({
-      fontFamily: "'Cascadia Mono', 'Sarasa Mono SC', 'Microsoft YaHei', Consolas, monospace",
-      fontSize: 13,
-      lineHeight: 1.25,
-      cursorBlink: true,
-      scrollback: 5000,
-      allowProposedApi: true,
-      theme: {
-        background: '#1e1f22',
-        foreground: '#d4d4d8',
-        cursor: '#4f8cff',
-        selectionBackground: '#2d3a4f',
-        black: '#2b2d30',
-        red: '#f14c4c',
-        green: '#6a9955',
-        yellow: '#d7ba7d',
-        blue: '#4f8cff',
-        magenta: '#c586c0',
-        cyan: '#4fc1ff',
-        white: '#e8e8ea',
-        brightBlack: '#6b6f76',
-        brightRed: '#ff8a8a',
-        brightGreen: '#a8e08e',
-        brightYellow: '#ffe07a',
-        brightBlue: '#7eb0ff',
-        brightMagenta: '#dfa6db',
-        brightCyan: '#8ad9ff',
-        brightWhite: '#ffffff',
-      },
+  const createSession = () => {
+    const created = addSession(sessions)
+    setSessions(created.sessions)
+    setActiveId(created.id)
+  }
+
+  const closeSession = id => {
+    const res = removeSession(sessions, activeId, splitId, id)
+    setSessions(res.sessions)
+    setActiveId(res.activeId)
+    setSplitId(res.splitId)
+    setStatuses(prev => {
+      const next = { ...prev }
+      delete next[id]
+      return next
     })
-    const fit = new FitAddon()
-    term.loadAddon(fit)
-    term.loadAddon(new WebLinksAddon())
-    // WebGL 加速渲染；上下文丢失或不可用时自动回退到 Canvas/DOM 渲染
-    try {
-      const webgl = new WebglAddon()
-      webgl.onContextLoss(() => webgl.dispose())
-      term.loadAddon(webgl)
-    } catch {}
-    term.open(container)
-    termRef.current = term
-    fitRef.current = fit
-
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const ws = new WebSocket(
-      proto +
-        '//' +
-        location.host +
-        '/api/terminal/ws?cols=' +
-        term.cols +
-        '&rows=' +
-        term.rows +
-        '&token=' +
-        encodeURIComponent(getAuthToken())
-    )
-    wsRef.current = ws
-
-    const sendResize = () => {
-      if (ws.readyState !== WebSocket.OPEN) return
-      ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
-    }
-    sendResizeRef.current = sendResize
-
-    const dataDisposable = term.onData(data => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'input', data }))
-      }
+    setCwds(prev => {
+      const next = { ...prev }
+      delete next[id]
+      return next
     })
+  }
 
-    let carry = ''
-    ws.onopen = () => setStatus('ready')
-    ws.onclose = () => setStatus('closed')
-    ws.onerror = () => setStatus('error')
-    ws.onmessage = event => {
-      let msg
-      try {
-        msg = JSON.parse(event.data)
-      } catch {
-        return
-      }
-      if (msg.type === 'output') {
-        term.write(msg.data)
-        const result = extractCwd(msg.data, carry)
-        carry = result.carry
-        if (result.cwd) {
-          setCwd(result.cwd)
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'cwd', cwd: result.cwd }))
-          }
-        }
-      } else if (msg.type === 'cwd') {
-        setCwd(msg.cwd)
-      } else if (msg.type === 'exit') {
-        setStatus('closed')
-        term.write('\r\n\x1b[33m[终端进程已退出，可点击“重启”]\x1b[0m\r\n')
-      } else if (msg.type === 'error') {
-        setStatus('error')
-        term.write('\r\n\x1b[31m' + msg.message + '\x1b[0m\r\n')
-      }
+  const toggleSplit = () => {
+    if (splitId) {
+      setSplitId(null)
+      return
     }
+    const res = ensureSplit(sessions, null)
+    setSessions(res.sessions)
+    setSplitId(res.splitId)
+  }
 
-    const observer = new ResizeObserver(() => {
-      if (!container.clientWidth || !container.clientHeight) return
-      try {
-        fit.fit()
-        sendResize()
-      } catch {}
-    })
-    observer.observe(container)
-    if (!collapsed && container.clientWidth && container.clientHeight) {
-      try {
-        fit.fit()
-      } catch {}
-    }
+  const restart = id => setRestartKeys(prev => ({ ...prev, [id]: (prev[id] || 0) + 1 }))
+  const clear = id => setClearSignals(prev => ({ ...prev, [id]: (prev[id] || 0) + 1 }))
 
-    return () => {
-      observer.disconnect()
-      dataDisposable.dispose()
-      ws.close()
-      wsRef.current = null
-      sendResizeRef.current = null
-      term.dispose()
-      termRef.current = null
-      fitRef.current = null
-    }
-  }, [restartKey])
+  const renderSession = id => (
+    <TerminalSession
+      key={id}
+      sessionId={id}
+      visible={!collapsed}
+      restartKey={restartKeys[id] || 0}
+      clearSignal={clearSignals[id] || 0}
+      onCwd={handleCwd}
+      onStatus={handleStatus}
+    />
+  )
 
-  useEffect(() => {
-    if (collapsed || !containerRef.current || !fitRef.current) return
-    const id = requestAnimationFrame(() => {
-      try {
-        fitRef.current.fit()
-        sendResizeRef.current && sendResizeRef.current()
-      } catch {}
-    })
-    return () => cancelAnimationFrame(id)
-  }, [collapsed])
+  const currentCwd = cwds[activeId] || ''
+  const currentStatus = statuses[activeId]
 
   return (
     <div className="terminal-panel">
       <div className="terminal-header">
-        <span className="terminal-title">终端</span>
-        {status !== 'ready' && (
-          <span className={'terminal-status status-' + status}>
-            {status === 'connecting' ? '连接中' : status === 'error' ? '错误' : '已退出'}
-          </span>
-        )}
-        {cwd && (
-          <span className="terminal-cwd" title={cwd}>
-            {cwd}
+        <div className="terminal-tabs">
+          {sessions.map(s => (
+            <div
+              key={s.id}
+              className={'terminal-tab' + (s.id === activeId ? ' active' : '')}
+              onClick={() => {
+                if (s.id === splitId) setSplitId(activeId)
+                setActiveId(s.id)
+              }}
+              title={cwds[s.id] || s.name}
+            >
+              <span className={'terminal-dot status-' + (statuses[s.id] || 'connecting')} />
+              <span>{s.name}</span>
+              {statuses[s.id] && STATUS_LABEL[statuses[s.id]] && (
+                <span className="terminal-tab-status">{STATUS_LABEL[statuses[s.id]]}</span>
+              )}
+              <button
+                className="terminal-tab-close"
+                title="关闭会话"
+                onClick={e => {
+                  e.stopPropagation()
+                  closeSession(s.id)
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button className="terminal-tab-add" onClick={createSession} title="新建终端会话">
+            +
+          </button>
+        </div>
+        {currentCwd && (
+          <span className="terminal-cwd" title={currentCwd}>
+            {currentCwd}
           </span>
         )}
         <div className="terminal-actions">
-          <button onClick={() => setRestartKey(k => k + 1)} title="重启终端会话">
+          <button className={splitId ? 'active' : ''} onClick={toggleSplit} title="左右分屏">
+            分屏
+          </button>
+          <button onClick={() => restart(activeId)} title="重启当前会话">
             重启
           </button>
-          <button onClick={() => termRef.current?.clear()} title="清屏">
+          <button onClick={() => clear(activeId)} title="清屏">
             清屏
           </button>
           <button onClick={onToggle} title="收起终端">
@@ -220,7 +131,35 @@ export default function TerminalPanel({ collapsed, onToggle }) {
           </button>
         </div>
       </div>
-      <div ref={containerRef} className="terminal-body" />
+      <div className={'terminal-bodies' + (splitId ? ' split' : '')}>
+        <div className="terminal-pane">{renderSession(activeId)}</div>
+        {splitId && (
+          <div className="terminal-pane">
+            <div className="terminal-split-bar">
+              <select value={splitId} onChange={e => setSplitId(Number(e.target.value))}>
+                {sessions
+                  .filter(s => s.id !== activeId)
+                  .map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+              <button onClick={() => restart(splitId)} title="重启右侧会话">
+                重启
+              </button>
+              <button onClick={() => clear(splitId)} title="清屏">
+                清屏
+              </button>
+              <button onClick={() => setSplitId(null)} title="关闭分屏">
+                ×
+              </button>
+            </div>
+            {renderSession(splitId)}
+          </div>
+        )}
+      </div>
+      {currentStatus && STATUS_LABEL[currentStatus] && <span className="sr-only">{STATUS_LABEL[currentStatus]}</span>}
     </div>
   )
 }

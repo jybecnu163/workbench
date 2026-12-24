@@ -99,28 +99,59 @@ body {
   flex-shrink: 0;
   font-size: 12px;
 }
-.terminal-title {
-  font-weight: 600;
-  color: #e8e8ea;
+.terminal-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   flex: none;
+  overflow-x: auto;
 }
-.terminal-status {
-  font-size: 11px;
-  padding: 1px 6px;
+.terminal-tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
   border-radius: 3px;
+  color: #a0a0a8;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.terminal-tab.active {
+  background: #3c3f41;
+  color: #e8e8ea;
+}
+.terminal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6a9955;
   flex: none;
 }
-.terminal-status.status-connecting {
-  background: #3c3f41;
+.terminal-dot.status-connecting {
+  background: #a0a0a8;
+}
+.terminal-dot.status-closed {
+  background: #d7ba7d;
+}
+.terminal-dot.status-error {
+  background: #f14c4c;
+}
+.terminal-tab-status {
+  font-size: 10px;
+  color: #8b8f96;
+}
+.terminal-tab-close,
+.terminal-tab-add {
+  background: transparent;
+  border: none;
   color: #a0a0a8;
+  cursor: pointer;
+  padding: 0 3px;
+  font-size: 12px;
 }
-.terminal-status.status-closed {
-  background: #4a3a1f;
-  color: #d7ba7d;
-}
-.terminal-status.status-error {
-  background: #4a2020;
-  color: #f14c4c;
+.terminal-tab-close:hover,
+.terminal-tab-add:hover {
+  color: #e8e8ea;
 }
 .terminal-cwd {
   flex: 1;
@@ -146,11 +177,56 @@ body {
   cursor: pointer;
   font-size: 11px;
 }
-.terminal-actions button:hover {
+.terminal-actions button:hover,
+.terminal-actions button.active {
   background: #3c3f41;
   color: #e8e8ea;
 }
-.terminal-body {
+.terminal-bodies {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.terminal-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.terminal-bodies.split .terminal-pane + .terminal-pane {
+  border-left: 1px solid #3c3f41;
+}
+.terminal-split-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  background: #2b2d30;
+  border-bottom: 1px solid #1a1b1e;
+  flex-shrink: 0;
+}
+.terminal-split-bar select {
+  flex: 1;
+  background: #3c3f41;
+  color: #d4d4d8;
+  border: 1px solid #55585c;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.terminal-split-bar button {
+  background: transparent;
+  border: 1px solid #3c3f41;
+  color: #a0a0a8;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.terminal-session-body {
   flex: 1;
   min-height: 0;
   overflow: hidden;

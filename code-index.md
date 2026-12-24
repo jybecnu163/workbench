@@ -487,13 +487,20 @@
 
 `ToastContainer()`：渲染 `toastStore` 中的通知，按 `info/error/warning/success` 着色，点击可关闭。
 
-### `TerminalPanel.jsx` — 底部终端面板
+### `TerminalSession.jsx` — 单个终端会话
 
-| 方法/组件                              | 类型 | 说明                                                                                                                                            |
-| -------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `decodeOsc7Path(raw)`                  | 内部 | 将 OSC 7 file URI 还原为本地路径（兼容 Windows 盘符）                                                                                           |
-| `extractCwd(data, carry)`              | 内部 | 跨 chunk 解析输出流中的 OSC 7 序列，返回 `{cwd, carry}`                                                                                         |
-| `TerminalPanel({collapsed, onToggle})` | 组件 | 创建 xterm.js（Fit/WebGL/WebLinks、CJK 等宽字体、深色主题），连接 `/api/terminal/ws`，转发输入/尺寸/cwd，提供重启/清屏/收起按钮；折叠时保持连接 |
+| 方法/组件                                                | 类型 | 说明                                                                                                                                |
+| -------------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `decodeOsc7Path(raw)` / `extractCwd(data, carry)`        | 内部 | 将 OSC 7 file URI 还原为本地路径并跨 chunk 解析，返回 `{cwd, carry}`                                                                |
+| `TerminalSession({sessionId, visible, restartKey, ...})` | 组件 | 创建独立 xterm.js（Fit/WebGL/WebLinks、CJK 等宽字体、深色主题），连接 `/api/terminal/ws?sid=...`，转发输入/尺寸/cwd；折叠时保持连接 |
+
+### `terminalSessions.js` — 会话列表状态转换
+
+`addSession` / `removeSession` / `ensureSplit`：纯函数维护会话 ID 递增、关闭时激活切换与分屏引用清理。
+
+### `TerminalPanel.jsx` — 底部多会话/分屏终端面板
+
+`TerminalPanel({collapsed, onToggle})`：管理多个 `TerminalSession` 标签（新建/切换/关闭）与左右分屏，提供重启/清屏/收起按钮。
 
 ---
 
