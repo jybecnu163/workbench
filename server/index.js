@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url'
 import { existsSync } from 'fs'
 import { PORT } from './config.js'
 import { initAuth, authMiddleware } from './auth.js'
+import { requestLogger } from './logger.js'
 import { installShutdownHandlers, registerCleanup } from './shutdown.js'
 import { getWorkspace } from './workspace.js'
 import { watchAll } from './watcher.js'
@@ -23,7 +24,8 @@ import { registerTerminalWs } from './routes/terminal.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 
-// 本机鉴权（Host/Origin/CORS/token），并解析较大 JSON 请求体（AI 写入文件需要）
+// 请求日志（含被鉴权拒绝的请求）与本机鉴权，并解析较大 JSON 请求体（AI 写入文件需要）
+app.use(requestLogger)
 app.use(authMiddleware)
 app.use(express.json({ limit: '10mb' }))
 

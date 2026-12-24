@@ -106,7 +106,7 @@ export default function EditorArea() {
             onChange={c => updateContent(activeTab.key, c)}
             onSave={() => {
               if (activeTab.largeFile && !activeTab.dirty) return
-              save(activeTab.key).catch(() => {})
+              save(activeTab.key).catch(e => console.warn('[EditorArea] 保存失败：', e))
             }}
           />
         )

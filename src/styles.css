@@ -1493,3 +1493,39 @@ body {
   flex-shrink: 0;
   gap: 12px;
 }
+
+.toast-container {
+  position: fixed;
+  right: 16px;
+  bottom: 36px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  max-width: 360px;
+  padding: 9px 14px;
+  border-radius: 4px;
+  background: #2b2d30;
+  border: 1px solid #3c3f44;
+  border-left: 3px solid #4f8cff;
+  color: #e8e8ea;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.toast-error {
+  border-left-color: #f14c4c;
+}
+.toast-warning {
+  border-left-color: #e5c07b;
+}
+.toast-success {
+  border-left-color: #6a9955;
+}

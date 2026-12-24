@@ -81,7 +81,7 @@ export default function FileTree() {
   const loadGitStatus = useCallback(() => {
     apiGet('/git/status')
       .then(data => setGitStatus(data || {}))
-      .catch(() => {})
+      .catch(e => console.warn('[FileTree] 操作失败：', e))
   }, [])
 
   const showNotice = useCallback(text => {
@@ -223,7 +223,7 @@ export default function FileTree() {
             content: '',
           })
           invalidateTree(dialog.rootId, dialog.relPath)
-          openFile(dialog.rootId, newPath).catch(() => {})
+          openFile(dialog.rootId, newPath).catch(e => console.warn('[FileTree] 操作失败：', e))
           showNotice('已创建 ' + value)
         } else if (dialog.kind === 'create-dir') {
           const newPath = joinRel(dialog.relPath, value)
@@ -448,7 +448,7 @@ function DirChildren({ rootId, relPath, expanded, setExpanded, gitStatus, dirSta
 
   useEffect(() => {
     if (!items) {
-      loadDir(rootId, relPath).catch(() => {})
+      loadDir(rootId, relPath).catch(e => console.warn('[FileTree] 操作失败：', e))
     }
   }, [key, treeVersion])
 
@@ -543,9 +543,9 @@ function TreeNode({ rootId, relPath, item, expanded, setExpanded, gitStatus, dir
     <div
       className={'tree-label file-label' + (activeKey === key ? ' active' : '') + (status ? ' git-' + status : '')}
       style={{ paddingLeft: depth * 12 + 8 }}
-      onClick={() => openFile(rootId, fullPath).catch(() => {})}
+      onClick={() => openFile(rootId, fullPath).catch(e => console.warn('[FileTree] 操作失败：', e))}
       onDoubleClick={() => {
-        openFile(rootId, fullPath).catch(() => {})
+        openFile(rootId, fullPath).catch(e => console.warn('[FileTree] 操作失败：', e))
         attachFile({ key, rootId, path: fullPath, name: item.name })
         setPanelTab('chat')
       }}

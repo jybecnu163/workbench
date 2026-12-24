@@ -4,6 +4,7 @@ import LeftPanel from './components/LeftPanel'
 import EditorArea from './components/EditorArea'
 import AIPanel from './components/AIPanel'
 import TerminalPanel from './components/TerminalPanel'
+import ToastContainer from './components/ToastContainer'
 import { useWorkspaceStore } from './store/workspaceStore'
 import { useEditorStore } from './store/editorStore'
 import { subscribeEvents } from './api'
@@ -18,8 +19,9 @@ export default function App() {
   const [terminalCollapsed, setTerminalCollapsed] = useState(false)
 
   useEffect(() => {
+    const warn = (action, e) => console.warn('[App] ' + action + ' 失败：', e)
     // Load initial data and subscribe to events that may trigger a reload
-    load().catch(() => {})
+    load().catch(e => warn('加载工作区', e))
     useEditorStore
       .getState()
       .hydrateTabs()
@@ -27,29 +29,29 @@ export default function App() {
         useEditorStore
           .getState()
           .reconcileAllTabs()
-          .catch(() => {})
+          .catch(e => warn('同步标签', e))
       )
     const es = subscribeEvents(
       {
-        'root-added': () => load(),
-        'root-removed': () => load(),
+        'root-added': () => load().catch(e => warn('刷新工作区', e)),
+        'root-removed': () => load().catch(e => warn('刷新工作区', e)),
         'file-change': payload => {
           if (payload?.relPath) {
             useEditorStore
               .getState()
               .handleExternalChange(payload.rootId, payload.relPath, payload.source)
-              .catch(() => {})
+              .catch(e => warn('处理外部变更', e))
           }
         },
       },
       {
         // 重连成功后补齐断线期间错过的根目录与标签状态
         onReconnect: () => {
-          load().catch(() => {})
+          load().catch(e => warn('重连后刷新工作区', e))
           useEditorStore
             .getState()
             .reconcileAllTabs()
-            .catch(() => {})
+            .catch(e => warn('重连后同步标签', e))
         },
       }
     )
@@ -151,6 +153,7 @@ export default function App() {
         <span className="spacer" />
         <span>目录数：{roots.length}</span>
       </div>
+      <ToastContainer />
     </div>
   )
 }

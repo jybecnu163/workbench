@@ -264,15 +264,16 @@ event: error          data: {"message":"..."}
 
 # 7. 设计要点总结
 
-| 需求                    | 实现落点                                                                                                       |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 多工作目录              | `workspace.js` 多根模型 + `WorkspaceRootsPanel` + `FileTree` 分组                                              |
-| 文件树增删改与 Git 状态 | `FileTree.jsx` 工具栏/右键菜单 + `git-service.js` + `fs/files.js`                                              |
-| 跨文件搜索替换          | `search-service.js`（fast-glob + 流式读取）+ `SearchPanel.jsx`                                                 |
-| 多标签编辑与右键关闭    | `EditorArea.jsx` + `editorStore.closeTabs`                                                                     |
-| 外部变更与保存冲突      | `watcher.js` + `events.js` + `editorStore` 冲突检测 + `ConflictDialog.jsx` + `atomicWriteFile`                 |
-| 图片预览                | `/api/fs/image` 二进制流 + 前端图片 tab                                                                        |
-| AI 流式对话与工具       | `ai/` 模块 + Ollama + `aiStore`                                                                                |
-| 本地终端                | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx`                                                  |
-| 路径安全与只读约束      | `path-guard.js` + 各服务与路由的统一校验                                                                       |
-| 大文件与目录性能        | `editor/large-file.js`（>1MB 只读精简模式、目录 200 条分页）+ `components/git-status-map.js`（Git 状态预聚合） |
+| 需求                    | 实现落点                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 多工作目录              | `workspace.js` 多根模型 + `WorkspaceRootsPanel` + `FileTree` 分组                                                                  |
+| 文件树增删改与 Git 状态 | `FileTree.jsx` 工具栏/右键菜单 + `git-service.js` + `fs/files.js`                                                                  |
+| 跨文件搜索替换          | `search-service.js`（fast-glob + 流式读取）+ `SearchPanel.jsx`                                                                     |
+| 多标签编辑与右键关闭    | `EditorArea.jsx` + `editorStore.closeTabs`                                                                                         |
+| 外部变更与保存冲突      | `watcher.js` + `events.js` + `editorStore` 冲突检测 + `ConflictDialog.jsx` + `atomicWriteFile`                                     |
+| 图片预览                | `/api/fs/image` 二进制流 + 前端图片 tab                                                                                            |
+| AI 流式对话与工具       | `ai/` 模块 + Ollama + `aiStore`                                                                                                    |
+| 本地终端                | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx`                                                                      |
+| 路径安全与只读约束      | `path-guard.js` + 各服务与路由的统一校验                                                                                           |
+| 大文件与目录性能        | `editor/large-file.js`（>1MB 只读精简模式、目录 200 条分页）+ `components/git-status-map.js`（Git 状态预聚合）                     |
+| 通知与日志              | `store/toastStore.js` + `ToastContainer.jsx` 消费 `workbench:notify`，`api.js` 统一错误出口；`server/logger.js` 结构化请求/AI 日志 |

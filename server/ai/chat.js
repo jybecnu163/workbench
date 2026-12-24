@@ -9,6 +9,7 @@ import { createSender, listModels, streamOnce } from './ollama.js'
 import { buildAttachmentNote, buildSystemPrompt } from './prompts.js'
 import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
+import { logAiCall } from '../logger.js'
 
 /**
  * 根据前端上下文找出真正允许 AI 访问的工作目录。
@@ -31,6 +32,8 @@ async function authorizedRoots(context) {
  */
 export async function chatStream({ messages, context, model }, res) {
     const send = createSender(res)
+    const started = Date.now()
+    let toolRounds = 0
 
     // 未指定模型时使用本地第一个可用模型
     let chosen = model
@@ -74,6 +77,7 @@ export async function chatStream({ messages, context, model }, res) {
         // 工具调用可能多轮：模型调用 -> 执行 -> 结果回传 -> 模型继续
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
             const { content, toolCalls } = await streamOnce(conversation, chosen, send)
+            toolRounds = round + 1
 
             if (!toolCalls.length) {
                 // 兜底一：模型只输出了完整代码块，需显式开启开关且仅对附件目标生效
@@ -129,6 +133,7 @@ export async function chatStream({ messages, context, model }, res) {
                 }
 
                 send('done', { model: chosen })
+                logAiCall({ model: chosen, durationMs: Date.now() - started, toolRounds, ok: true })
                 res.end()
                 return
             }
@@ -208,8 +213,22 @@ export async function chatStream({ messages, context, model }, res) {
             }
         }
         send('error', { message: '工具调用轮次达到上限，已停止' })
+        logAiCall({
+            model: chosen,
+            durationMs: Date.now() - started,
+            toolRounds,
+            ok: false,
+            error: 'tool round limit',
+        })
     } catch (e) {
         send('error', { message: e.message })
+        logAiCall({
+            model: chosen,
+            durationMs: Date.now() - started,
+            toolRounds,
+            ok: false,
+            error: e.message,
+        })
     }
     res.end()
 }

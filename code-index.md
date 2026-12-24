@@ -11,6 +11,15 @@
 
 装配 Express 应用、注册路由、托管生产静态资源、启动文件监听与终端 WebSocket 服务。无导出函数，顶层依次调用 `register*Routes(app)`、`app.listen(PORT, '127.0.0.1')`、`registerTerminalWs(server)` 与 `watchAll(ws.roots)`。
 
+### `server/logger.js` — 结构化日志
+
+| 名称                             | 类型 | 说明                                               |
+| -------------------------------- | ---- | -------------------------------------------------- |
+| `setLogSink(fn)`                 | 导出 | 替换日志输出目标（测试注入）                       |
+| `emitLog(level, message, extra)` | 导出 | 输出单行 JSON 日志（含时间戳）                     |
+| `requestLogger(req, res, next)`  | 导出 | Express 中间件，记录 method/path/status/durationMs |
+| `logAiCall(details)`             | 导出 | 记录 AI 对话模型、耗时、工具轮次与成败             |
+
 ### `server/config.js` — 公共配置与常量
 
 集中后端常量与环境变量，避免分散定义。
@@ -260,16 +269,16 @@
 
 失败时在 `Error` 上附加 `status` 与 `data`（响应体）。
 
-| 方法                          | 类型 | 说明                                                                              |
-| ----------------------------- | ---- | --------------------------------------------------------------------------------- |
-| `request(url, options)`       | 内部 | 统一 `fetch` 封装与错误处理                                                       |
-| `apiGet(url)`                 | 导出 | GET 请求                                                                          |
-| `apiPost(url, body, signal)`  | 导出 | POST JSON 请求，支持传入 `AbortSignal` 取消请求                                   |
-| `apiPut(url, body)`           | 导出 | PUT JSON 请求                                                                     |
-| `apiPatch(url, body)`         | 导出 | PATCH JSON 请求                                                                   |
-| `apiDelete(url, body?)`       | 导出 | DELETE 请求                                                                       |
-| `subscribeEvents(handlers)`   | 导出 | 建立 `/api/events` EventSource 并按事件名分发                                     |
-| `streamChat(body, callbacks)` | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onToolCall/onToolResult/onDone/onError` |
+| 方法                          | 类型 | 说明                                                                                          |
+| ----------------------------- | ---- | --------------------------------------------------------------------------------------------- |
+| `request(url, options)`       | 内部 | 统一 `fetch` 封装与错误处理                                                                   |
+| `apiGet(url)`                 | 导出 | GET 请求                                                                                      |
+| `apiPost(url, body, signal)`  | 导出 | POST JSON 请求，支持传入 `AbortSignal` 取消请求；错误经统一出口推送通知，支持 `{silent}` 抑制 |
+| `apiPut(url, body)`           | 导出 | PUT JSON 请求                                                                                 |
+| `apiPatch(url, body)`         | 导出 | PATCH JSON 请求                                                                               |
+| `apiDelete(url, body?)`       | 导出 | DELETE 请求                                                                                   |
+| `subscribeEvents(handlers)`   | 导出 | 建立 `/api/events` EventSource 并按事件名分发                                                 |
+| `streamChat(body, callbacks)` | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onToolCall/onToolResult/onDone/onError`             |
 
 ### `src/editor/setup.js` — CodeMirror 6 工厂
 
@@ -328,6 +337,14 @@
 | `closeTabs(keys)`                                       | Action | 批量关闭并维护 `activeKey`（优先切到右侧最近标签）                              |
 | `closeByPath(rootId, relPath)`                          | Action | 按路径关闭标签及其子路径标签（删除时调用）                                      |
 | `renameByPath(rootId, oldRelPath, newRelPath, newName)` | Action | 重命名时同步已打开标签的 key/path/name                                          |
+
+### `src/store/toastStore.js` — 统一通知中心
+
+| 名称                    | 类型   | 说明                                                                           |
+| ----------------------- | ------ | ------------------------------------------------------------------------------ |
+| `useToastStore`         | Action | `push(type, message)` / `dismiss(id)` / `clear()`，最多保留 5 条、4 秒自动消失 |
+| `notify(type, message)` | 导出   | 供非 React 模块派发 `workbench:notify` 事件                                    |
+| `initToastBridge()`     | 导出   | 监听 `workbench:notify` 并写入 toastStore，幂等安装                            |
 
 ### `src/store/aiStore.js` — AI 对话状态
 
@@ -416,6 +433,10 @@
 | `handleBrowse(path)`         | 内部 | 调用 `/fs/browse` 浏览目录                                     |
 | `handleConfirmAdd()`         | 内部 | 确认添加当前浏览目录                                           |
 | `openAdd()`                  | 内部 | 打开添加表单并初始化浏览路径                                   |
+
+### `ToastContainer.jsx` — 通知展示容器
+
+`ToastContainer()`：渲染 `toastStore` 中的通知，按 `info/error/warning/success` 着色，点击可关闭。
 
 ### `TerminalPanel.jsx` — 底部终端面板
 

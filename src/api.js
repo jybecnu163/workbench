@@ -1,3 +1,5 @@
+import { notify } from './store/toastStore.js'
+
 const BASE = '/api'
 const TOKEN_KEY = 'workbench.auth.token'
 
@@ -37,14 +39,23 @@ function withToken(options = {}) {
 /**
  * 统一请求封装：失败时在 Error 上附加 status 与响应体，便于调用方区分冲突等状态码。
  */
-async function request(url, options) {
+async function request(url, options = {}) {
+  const { silent = false, ...rest } = options
   if (!getAuthToken()) await bootstrapAuth()
-  const res = await fetch(BASE + url, withToken(options))
+  let res
+  try {
+    res = await fetch(BASE + url, withToken(rest))
+  } catch (e) {
+    if (!silent) notify('error', '网络请求失败：' + (e.message || '请检查本地服务'))
+    throw e
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     const err = new Error(data.error || res.statusText)
     err.status = res.status
     err.data = data
+    // 409 保存冲突由 ConflictDialog 处理，预期错误可通过 silent 抑制
+    if (!silent && res.status !== 409) notify('error', err.message || '请求失败')
     throw err
   }
   return res.json()
@@ -55,8 +66,8 @@ async function request(url, options) {
  * @param {string} url - The URL of the API endpoint.
  * @returns {Promise<Object>} - The JSON response from the server.
  */
-export function apiGet(url) {
-  return request(url)
+export function apiGet(url, { silent } = {}) {
+  return request(url, { silent })
 }
 
 /**
@@ -65,12 +76,13 @@ export function apiGet(url) {
  * @param {Object} body - The request body as an object.
  * @returns {Promise<Object>} - The JSON response from the server.
  */
-export function apiPost(url, body, signal) {
+export function apiPost(url, body, signal, { silent } = {}) {
   return request(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
+    silent,
   })
 }
 
@@ -80,11 +92,12 @@ export function apiPost(url, body, signal) {
  * @param {Object} body - The request body as an object.
  * @returns {Promise<Object>} - The JSON response from the server.
  */
-export function apiPut(url, body) {
+export function apiPut(url, body, { silent } = {}) {
   return request(url, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    silent,
   })
 }
 
@@ -94,11 +107,12 @@ export function apiPut(url, body) {
  * @param {Object} body - The request body as an object.
  * @returns {Promise<Object>} - The JSON response from the server.
  */
-export function apiPatch(url, body) {
+export function apiPatch(url, body, { silent } = {}) {
   return request(url, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    silent,
   })
 }
 
@@ -108,11 +122,12 @@ export function apiPatch(url, body) {
  * @param {Object} [body] - The request body as an object (optional).
  * @returns {Promise<Object>} - The JSON response from the server.
  */
-export function apiDelete(url, body) {
+export function apiDelete(url, body, { silent } = {}) {
   return request(url, {
     method: 'DELETE',
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
+    silent,
   })
 }
 

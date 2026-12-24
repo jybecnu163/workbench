@@ -126,7 +126,8 @@ export const useEditorStore = create((set, get) => ({
       }
       try {
         const data = await apiGet(
-          '/fs/file?rootId=' + encodeURIComponent(tab.rootId) + '&path=' + encodeURIComponent(tab.path)
+          '/fs/file?rootId=' + encodeURIComponent(tab.rootId) + '&path=' + encodeURIComponent(tab.path),
+          { silent: true }
         )
         const content = data.content
         set(s => ({
@@ -244,7 +245,8 @@ export const useEditorStore = create((set, get) => ({
       let deleted = false
       try {
         const data = await apiGet(
-          '/fs/file?rootId=' + encodeURIComponent(rootId) + '&path=' + encodeURIComponent(relPath)
+          '/fs/file?rootId=' + encodeURIComponent(rootId) + '&path=' + encodeURIComponent(relPath),
+          { silent: true }
         )
         diskContent = data.content
       } catch (e) {

@@ -79,7 +79,7 @@ export default function SearchPanel() {
 
   /** 点击命中结果：打开文件并跳到对应行 */
   const openMatch = (file, match) => {
-    openFile(file.rootId, file.path, match.line).catch(() => {})
+    openFile(file.rootId, file.path, match.line).catch(e => console.warn('[SearchPanel] 打开文件失败：', e))
   }
 
   /** 替换单条命中后重新搜索 */
