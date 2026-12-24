@@ -12,6 +12,6 @@ export {
     deleteFile,
     createDir,
     renamePath,
-    deletePath
+    deletePath,
 } from './fs/files.js'
-export {browseDir} from './fs/browse.js'
+export { browseDir } from './fs/browse.js'

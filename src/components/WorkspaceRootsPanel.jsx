@@ -10,21 +10,19 @@ const joinBrowsePath = (base, name) => {
 }
 
 export default function WorkspaceRootsPanel() {
-  const roots = useWorkspaceStore((s) => s.roots)
-  const addRoot = useWorkspaceStore((s) => s.addRoot)
-  const updateRoot = useWorkspaceStore((s) => s.updateRoot)
-  const removeRoot = useWorkspaceStore((s) => s.removeRoot)
+  const roots = useWorkspaceStore(s => s.roots)
+  const addRoot = useWorkspaceStore(s => s.addRoot)
+  const updateRoot = useWorkspaceStore(s => s.updateRoot)
+  const removeRoot = useWorkspaceStore(s => s.removeRoot)
   const [showAdd, setShowAdd] = useState(false)
   const [browsePath, setBrowsePath] = useState('')
   const [browseResult, setBrowseResult] = useState(null)
   const [error, setError] = useState('')
 
-  const handleBrowse = async (path) => {
+  const handleBrowse = async path => {
     try {
       setError('')
-      const res = await apiGet(
-        '/fs/browse?path=' + encodeURIComponent(path || '')
-      )
+      const res = await apiGet('/fs/browse?path=' + encodeURIComponent(path || ''))
       setBrowseResult(res)
       setBrowsePath(res.path)
     } catch (e) {
@@ -37,7 +35,7 @@ export default function WorkspaceRootsPanel() {
     try {
       await addRoot({
         path: browseResult.path,
-        name: browsePath.split(/[\\/]/).pop() || browsePath
+        name: browsePath.split(/[\\/]/).pop() || browsePath,
       })
       setShowAdd(false)
       setBrowseResult(null)
@@ -64,15 +62,10 @@ export default function WorkspaceRootsPanel() {
           {browseResult?.drives?.length > 0 && (
             <div className="drive-list">
               <span className="drive-label">磁盘</span>
-              {browseResult.drives.map((drive) => (
+              {browseResult.drives.map(drive => (
                 <button
                   key={drive}
-                  className={
-                    'drive-item' +
-                    (browsePath.toLowerCase() === drive.toLowerCase()
-                      ? ' active'
-                      : '')
-                  }
+                  className={'drive-item' + (browsePath.toLowerCase() === drive.toLowerCase() ? ' active' : '')}
                   onClick={() => handleBrowse(drive)}
                 >
                   {drive}
@@ -88,18 +81,12 @@ export default function WorkspaceRootsPanel() {
           </button>
           {browseResult && (
             <div className="dir-list">
-              {browseResult.dirs.map((d) => (
-                <div
-                  key={d}
-                  className="dir-item"
-                  onClick={() => handleBrowse(joinBrowsePath(browsePath, d))}
-                >
+              {browseResult.dirs.map(d => (
+                <div key={d} className="dir-item" onClick={() => handleBrowse(joinBrowsePath(browsePath, d))}>
                   📁 {d}
                 </div>
               ))}
-              {browseResult.dirs.length === 0 && (
-                <div className="empty-hint">无子目录</div>
-              )}
+              {browseResult.dirs.length === 0 && <div className="empty-hint">无子目录</div>}
             </div>
           )}
           <div className="form-actions">
@@ -112,7 +99,7 @@ export default function WorkspaceRootsPanel() {
         </div>
       )}
       <div className="roots-list">
-        {roots.map((root) => (
+        {roots.map(root => (
           <div key={root.id} className="root-item">
             <div className="root-item-main">
               <div className="root-name">{root.name}</div>
@@ -123,9 +110,9 @@ export default function WorkspaceRootsPanel() {
                 <input
                   type="checkbox"
                   checked={root.includeInAI}
-                  onChange={(e) =>
+                  onChange={e =>
                     updateRoot(root.id, {
-                      includeInAI: e.target.checked
+                      includeInAI: e.target.checked,
                     })
                   }
                 />
@@ -135,16 +122,13 @@ export default function WorkspaceRootsPanel() {
                 <input
                   type="checkbox"
                   checked={root.readOnly}
-                  onChange={(e) =>
-                    updateRoot(root.id, { readOnly: e.target.checked })
-                  }
+                  onChange={e => updateRoot(root.id, { readOnly: e.target.checked })}
                 />
                 只读
               </label>
               <button
                 onClick={() => {
-                  if (confirm('移除此工作目录？不会删除磁盘文件'))
-                    removeRoot(root.id)
+                  if (confirm('移除此工作目录？不会删除磁盘文件')) removeRoot(root.id)
                 }}
               >
                 移除
@@ -152,9 +136,7 @@ export default function WorkspaceRootsPanel() {
             </div>
           </div>
         ))}
-        {roots.length === 0 && (
-          <div className="empty-hint">尚未添加工作目录</div>
-        )}
+        {roots.length === 0 && <div className="empty-hint">尚未添加工作目录</div>}
       </div>
     </div>
   )

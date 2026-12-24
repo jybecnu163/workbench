@@ -4,8 +4,8 @@
  * 提案仅存内存，带 TTL 自动过期，避免误操作与陈旧提案长期驻留。
  */
 import crypto from 'crypto'
-import {getRoot} from '../workspace.js'
-import {applyToolDirect, actionLabel} from './tools.js'
+import { getRoot } from '../workspace.js'
+import { applyToolDirect, actionLabel } from './tools.js'
 
 const TTL_MS = 10 * 60 * 1000
 const proposals = new Map()
@@ -46,7 +46,7 @@ export function buildDiff(before, after) {
  * @param {Object} params 提案信息
  * @returns {Object} 提案对象（含 id）
  */
-export function createProposal({name, args, rootId, relPath, reason, diff}) {
+export function createProposal({ name, args, rootId, relPath, reason, diff }) {
     prune()
     const id = crypto.randomBytes(8).toString('hex')
     const proposal = {
@@ -57,8 +57,8 @@ export function createProposal({name, args, rootId, relPath, reason, diff}) {
         relPath,
         reason,
         diff: diff || '',
-        summary: actionLabel(name, {rootId, path: relPath}),
-        createdAt: Date.now()
+        summary: actionLabel(name, { rootId, path: relPath }),
+        createdAt: Date.now(),
     }
     proposals.set(id, proposal)
     return proposal
@@ -82,18 +82,13 @@ export function discardProposal(id) {
  */
 export async function approveProposal(id, context) {
     const proposal = getProposal(id)
-    if (!proposal) return {ok: false, error: '提案不存在或已过期'}
+    if (!proposal) return { ok: false, error: '提案不存在或已过期' }
     const root = await getRoot(proposal.rootId)
     if (!root || root.includeInAI === false || root.readOnly) {
         discardProposal(id)
-        return {ok: false, error: '未授权的工作目录或只读目录'}
+        return { ok: false, error: '未授权的工作目录或只读目录' }
     }
-    const result = await applyToolDirect(
-        proposal.name,
-        proposal.args,
-        [root],
-        context
-    )
+    const result = await applyToolDirect(proposal.name, proposal.args, [root], context)
     discardProposal(id)
     return result
 }

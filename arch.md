@@ -37,16 +37,16 @@
 
 技术选型（取自 `package.json`）：
 
-| 层次   | 选型                                                         |
-|------|------------------------------------------------------------|
-| 后端   | Node.js 20+、ESM JavaScript、Express 4、cors、ws               |
-| 文件搜索 | fast-glob + `createReadStream` + readline 逐行扫描             |
-| 文件监听 | chokidar                                                   |
-| 终端   | node-pty + ws（后端）、@xterm/xterm + fit/webgl/web-links（前端）   |
-| 前端   | React 18 + Vite 5 + Zustand 4                              |
-| 编辑器  | CodeMirror 6（按需加载 JS/TS/JSON/Markdown/Python/HTML/CSS 语言包） |
-| 布局   | react-resizable-panels（垂直 + 水平嵌套，`autoSaveId` 持久化）         |
-| AI   | Ollama 本地模型，SSE 流式输出与原生/文本工具调用                             |
+| 层次     | 选型                                                                |
+| -------- | ------------------------------------------------------------------- |
+| 后端     | Node.js 20+、ESM JavaScript、Express 4、cors、ws                    |
+| 文件搜索 | fast-glob + `createReadStream` + readline 逐行扫描                  |
+| 文件监听 | chokidar                                                            |
+| 终端     | node-pty + ws（后端）、@xterm/xterm + fit/webgl/web-links（前端）   |
+| 前端     | React 18 + Vite 5 + Zustand 4                                       |
+| 编辑器   | CodeMirror 6（按需加载 JS/TS/JSON/Markdown/Python/HTML/CSS 语言包） |
+| 布局     | react-resizable-panels（垂直 + 水平嵌套，`autoSaveId` 持久化）      |
+| AI       | Ollama 本地模型，SSE 流式输出与原生/文本工具调用                    |
 
 # 2. 数据模型与持久化
 
@@ -88,12 +88,12 @@
 
 ## 2.3 前端持久化（localStorage）
 
-| 键                          | 内容                                                |
-|----------------------------|---------------------------------------------------|
+| 键                         | 内容                                                                |
+| -------------------------- | ------------------------------------------------------------------- |
 | `workbench.editor.tabs`    | 打开的标签页、各自 `diskContent` 与 `reloadVersion`；冲突态不持久化 |
-| `workbench.ai.messages`    | AI 对话历史；手动清空时移除                                   |
-| `workbench.ai.model`       | 当前选中的本地模型名                                        |
-| `react-resizable-panels:*` | 由 `autoSaveId` 自动保存的面板尺寸与折叠状态                     |
+| `workbench.ai.messages`    | AI 对话历史；手动清空时移除                                         |
+| `workbench.ai.model`       | 当前选中的本地模型名                                                |
+| `react-resizable-panels:*` | 由 `autoSaveId` 自动保存的面板尺寸与折叠状态                        |
 
 # 3. 前端架构
 
@@ -131,12 +131,12 @@ src/
 
 外层 `PanelGroup direction="vertical"` 分为上部三栏区域与底部终端面板，中间以 `resize-handle-horizontal` 拖拽分隔；上部三栏嵌套 `PanelGroup direction="horizontal"`。左右与终端面板均 `collapsible`，尺寸由 `autoSaveId` 持久化。
 
-| 快捷键                 | 行为            |
-|---------------------|---------------|
+| 快捷键              | 行为                       |
+| ------------------- | -------------------------- |
 | Ctrl+S              | 保存当前标签（带冲突检测） |
-| Ctrl+Shift+F        | 切到左侧搜索面板      |
-| Ctrl+B / Ctrl+Alt+B | 切换左侧 / 右侧面板   |
-| Ctrl+`              | 切换底部终端面板      |
+| Ctrl+Shift+F        | 切到左侧搜索面板           |
+| Ctrl+B / Ctrl+Alt+B | 切换左侧 / 右侧面板        |
+| Ctrl+`              | 切换底部终端面板           |
 
 # 4. 后端模块与 API
 
@@ -172,31 +172,31 @@ server/
 
 ## 4.2 HTTP API
 
-| 方法     | 路径                               | 说明                                                                                       |
-|--------|----------------------------------|------------------------------------------------------------------------------------------|
-| GET    | `/api/health`                    | 健康检查 `{ok:true}`                                                                         |
-| GET    | `/api/git/status`                | 每个 rootId 下文件的 Git 状态类别映射，供目录树着色                                                         |
-| GET    | `/api/workspace`                 | 获取工作区与 roots                                                                             |
-| POST   | `/api/workspace/roots`           | 添加工作目录，启动监听并广播 `root-added`                                                              |
-| PATCH  | `/api/workspace/roots/:id`       | 修改名称、只读、includeInAI 等属性                                                                  |
-| DELETE | `/api/workspace/roots/:id`       | 移除根目录（不删磁盘文件），停止监听并广播 `root-removed`                                                     |
-| GET    | `/api/fs/browse?path=`           | 浏览本机目录，用于添加工作目录弹窗                                                                        |
-| GET    | `/api/fs/tree?rootId=&path=`     | 懒加载目录树（目录在前、文件在后，按 ignore 过滤）                                                            |
-| GET    | `/api/fs/file?rootId=&path=`     | 读取文本文件全文（限制 5MB）                                                                         |
+| 方法   | 路径                             | 说明                                                                                              |
+| ------ | -------------------------------- | ------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`                    | 健康检查 `{ok:true}`                                                                              |
+| GET    | `/api/git/status`                | 每个 rootId 下文件的 Git 状态类别映射，供目录树着色                                               |
+| GET    | `/api/workspace`                 | 获取工作区与 roots                                                                                |
+| POST   | `/api/workspace/roots`           | 添加工作目录，启动监听并广播 `root-added`                                                         |
+| PATCH  | `/api/workspace/roots/:id`       | 修改名称、只读、includeInAI 等属性                                                                |
+| DELETE | `/api/workspace/roots/:id`       | 移除根目录（不删磁盘文件），停止监听并广播 `root-removed`                                         |
+| GET    | `/api/fs/browse?path=`           | 浏览本机目录，用于添加工作目录弹窗                                                                |
+| GET    | `/api/fs/tree?rootId=&path=`     | 懒加载目录树（目录在前、文件在后，按 ignore 过滤）                                                |
+| GET    | `/api/fs/file?rootId=&path=`     | 读取文本文件全文（限制 5MB）                                                                      |
 | PUT    | `/api/fs/file`                   | 原子写入 `{rootId,path,content,expectedContent?}`；`expectedContent` 不符返回 409 + `diskContent` |
-| DELETE | `/api/fs/file`                   | 删除单个文件                                                                                   |
-| GET    | `/api/fs/image?rootId=&path=`    | 按 MIME 类型以二进制流返回图片                                                                       |
-| POST   | `/api/fs/dir`                    | 创建目录（含多级父目录）                                                                             |
-| POST   | `/api/fs/rename`                 | 重命名/移动文件或目录 `{rootId,path,newPath}`                                                      |
-| DELETE | `/api/fs/path`                   | 删除文件或递归删除目录                                                                              |
-| GET    | `/api/fs/absolute?rootId=&path=` | 获取规范化绝对路径，供复制路径使用                                                                        |
-| POST   | `/api/fs/open-terminal`          | 在系统终端中打开指定目录                                                                             |
-| POST   | `/api/fs/search`                 | 跨文件搜索，结果按文件分组；带候选/命中上限，客户端断开时中止扫描                                                         |
-| POST   | `/api/fs/replace`                | `mode:'one'` 单条替换 / `mode:'all'` 全部替换                                                    |
+| DELETE | `/api/fs/file`                   | 删除单个文件                                                                                      |
+| GET    | `/api/fs/image?rootId=&path=`    | 按 MIME 类型以二进制流返回图片                                                                    |
+| POST   | `/api/fs/dir`                    | 创建目录（含多级父目录）                                                                          |
+| POST   | `/api/fs/rename`                 | 重命名/移动文件或目录 `{rootId,path,newPath}`                                                     |
+| DELETE | `/api/fs/path`                   | 删除文件或递归删除目录                                                                            |
+| GET    | `/api/fs/absolute?rootId=&path=` | 获取规范化绝对路径，供复制路径使用                                                                |
+| POST   | `/api/fs/open-terminal`          | 在系统终端中打开指定目录                                                                          |
+| POST   | `/api/fs/search`                 | 跨文件搜索，结果按文件分组；带候选/命中上限，客户端断开时中止扫描                                 |
+| POST   | `/api/fs/replace`                | `mode:'one'` 单条替换 / `mode:'all'` 全部替换                                                     |
 | GET    | `/api/ai/models`                 | 获取 Ollama 已拉取模型列表                                                                        |
 | POST   | `/api/ai/chat`                   | SSE 流式对话与工具调用                                                                            |
-| GET    | `/api/events`                    | SSE：文件变更、根目录变更                                                                           |
-| WS     | `/api/terminal/ws`               | PTY 终端双向通信（仅本机回环）                                                                        |
+| GET    | `/api/events`                    | SSE：文件变更、根目录变更                                                                         |
+| WS     | `/api/terminal/ws`               | PTY 终端双向通信（仅本机回环）                                                                    |
 
 ## 4.3 实时事件
 
@@ -264,15 +264,15 @@ event: error          data: {"message":"..."}
 
 # 7. 设计要点总结
 
-| 需求             | 实现落点                                                                                       |
-|----------------|--------------------------------------------------------------------------------------------|
-| 多工作目录          | `workspace.js` 多根模型 + `WorkspaceRootsPanel` + `FileTree` 分组                                |
-| 文件树增删改与 Git 状态 | `FileTree.jsx` 工具栏/右键菜单 + `git-service.js` + `fs/files.js`                                 |
-| 跨文件搜索替换        | `search-service.js`（fast-glob + 流式读取）+ `SearchPanel.jsx`                                   |
-| 多标签编辑与右键关闭     | `EditorArea.jsx` + `editorStore.closeTabs`                                                 |
-| 外部变更与保存冲突      | `watcher.js` + `events.js` + `editorStore` 冲突检测 + `ConflictDialog.jsx` + `atomicWriteFile` |
-| 图片预览           | `/api/fs/image` 二进制流 + 前端图片 tab                                                            |
-| AI 流式对话与工具     | `ai/` 模块 + Ollama + `aiStore`                                                              |
-| 本地终端           | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx`                              |
-| 路径安全与只读约束      | `path-guard.js` + 各服务与路由的统一校验                                                              |
-| 大文件与目录性能       | `editor/large-file.js`（>1MB 只读精简模式、目录 200 条分页）+ `components/git-status-map.js`（Git 状态预聚合） |
+| 需求                    | 实现落点                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 多工作目录              | `workspace.js` 多根模型 + `WorkspaceRootsPanel` + `FileTree` 分组                                              |
+| 文件树增删改与 Git 状态 | `FileTree.jsx` 工具栏/右键菜单 + `git-service.js` + `fs/files.js`                                              |
+| 跨文件搜索替换          | `search-service.js`（fast-glob + 流式读取）+ `SearchPanel.jsx`                                                 |
+| 多标签编辑与右键关闭    | `EditorArea.jsx` + `editorStore.closeTabs`                                                                     |
+| 外部变更与保存冲突      | `watcher.js` + `events.js` + `editorStore` 冲突检测 + `ConflictDialog.jsx` + `atomicWriteFile`                 |
+| 图片预览                | `/api/fs/image` 二进制流 + 前端图片 tab                                                                        |
+| AI 流式对话与工具       | `ai/` 模块 + Ollama + `aiStore`                                                                                |
+| 本地终端                | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx`                                                  |
+| 路径安全与只读约束      | `path-guard.js` + 各服务与路由的统一校验                                                                       |
+| 大文件与目录性能        | `editor/large-file.js`（>1MB 只读精简模式、目录 200 条分页）+ `components/git-status-map.js`（Git 状态预聚合） |

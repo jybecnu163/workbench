@@ -1,11 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  LARGE_FILE_THRESHOLD,
-  FILE_TREE_PAGE_SIZE,
-  isLargeContent,
-  pageItems
-} from '../src/editor/large-file.js'
+import { LARGE_FILE_THRESHOLD, FILE_TREE_PAGE_SIZE, isLargeContent, pageItems } from '../src/editor/large-file.js'
 import { buildDirStatus } from '../src/components/git-status-map.js'
 
 describe('大文件与目录分页', () => {
@@ -38,7 +33,7 @@ describe('buildDirStatus 目录状态聚合', () => {
       'src/a/b/file.js': 'modified',
       'src/a/other.js': 'untracked',
       'docs/readme.md': 'added',
-      'ignored.tmp': 'ignored'
+      'ignored.tmp': 'ignored',
     })
     assert.equal(status['src/a/b'], 'modified')
     assert.equal(status['src/a'], 'modified')

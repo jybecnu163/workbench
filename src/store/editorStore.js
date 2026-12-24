@@ -19,14 +19,8 @@ function loadEditor() {
     }
     // 只恢复标签元数据，不持久化文件内容；内容在启动后由 hydrateTabs 从磁盘重载
     const tabs = parsed.tabs
-      .filter(
-        (t) =>
-          t &&
-          typeof t.key === 'string' &&
-          typeof t.rootId === 'string' &&
-          typeof t.path === 'string'
-      )
-      .map((t) => ({
+      .filter(t => t && typeof t.key === 'string' && typeof t.rootId === 'string' && typeof t.path === 'string')
+      .map(t => ({
         key: t.key,
         rootId: t.rootId,
         path: t.path,
@@ -39,11 +33,9 @@ function loadEditor() {
         reloadVersion: 0,
         conflict: null,
         largeFile: false,
-        hydrated: false
+        hydrated: false,
       }))
-    const activeKey = tabs.some((t) => t.key === parsed.activeKey)
-      ? parsed.activeKey
-      : tabs[0]?.key || null
+    const activeKey = tabs.some(t => t.key === parsed.activeKey) ? parsed.activeKey : tabs[0]?.key || null
     return { tabs, activeKey }
   } catch {
     return { tabs: [], activeKey: null }
@@ -52,9 +44,7 @@ function loadEditor() {
 
 const initialEditor = loadEditor()
 
-const IMAGE_EXTS = new Set([
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'avif'
-])
+const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'avif'])
 
 function isImage(name) {
   return IMAGE_EXTS.has(name.split('.').pop()?.toLowerCase())
@@ -72,7 +62,7 @@ function detectLang(name) {
     md: 'markdown',
     py: 'python',
     html: 'html',
-    css: 'css'
+    css: 'css',
   }
   return map[ext] || 'text'
 }
@@ -88,11 +78,11 @@ export const useEditorStore = create((set, get) => ({
   pendingJump: null,
   async openFile(rootId, relPath, line) {
     const key = rootId + ':' + relPath
-    const existing = get().tabs.find((t) => t.key === key)
+    const existing = get().tabs.find(t => t.key === key)
     if (existing) {
       set({
         activeKey: key,
-        pendingJump: line ? { key, line, ts: Date.now() } : null
+        pendingJump: line ? { key, line, ts: Date.now() } : null,
       })
       return
     }
@@ -100,9 +90,7 @@ export const useEditorStore = create((set, get) => ({
     const image = isImage(name)
     const content = image
       ? ''
-      : (await apiGet(
-          '/fs/file?rootId=' + rootId + '&path=' + encodeURIComponent(relPath)
-        )).content
+      : (await apiGet('/fs/file?rootId=' + rootId + '&path=' + encodeURIComponent(relPath))).content
     const largeFile = !image && isLargeContent(content)
     const tab = {
       key,
@@ -117,35 +105,32 @@ export const useEditorStore = create((set, get) => ({
       reloadVersion: 0,
       conflict: null,
       largeFile,
-      hydrated: true
+      hydrated: true,
     }
-    set((s) => ({
+    set(s => ({
       tabs: [...s.tabs, tab],
       activeKey: key,
-      pendingJump: line ? { key, line, ts: Date.now() } : null
+      pendingJump: line ? { key, line, ts: Date.now() } : null,
     }))
     if (largeFile) notify('大文件（' + name + '）已以只读精简模式打开')
   },
   /** 为从 localStorage 恢复的标签从磁盘加载内容；读取失败的标签自动移除 */
   async hydrateTabs() {
-    const pending = get().tabs.filter((t) => !t.hydrated)
+    const pending = get().tabs.filter(t => !t.hydrated)
     for (const tab of pending) {
       if (tab.isImage) {
-        set((s) => ({
-          tabs: s.tabs.map((t) => (t.key === tab.key ? { ...t, hydrated: true } : t))
+        set(s => ({
+          tabs: s.tabs.map(t => (t.key === tab.key ? { ...t, hydrated: true } : t)),
         }))
         continue
       }
       try {
         const data = await apiGet(
-          '/fs/file?rootId=' +
-            encodeURIComponent(tab.rootId) +
-            '&path=' +
-            encodeURIComponent(tab.path)
+          '/fs/file?rootId=' + encodeURIComponent(tab.rootId) + '&path=' + encodeURIComponent(tab.path)
         )
         const content = data.content
-        set((s) => ({
-          tabs: s.tabs.map((t) =>
+        set(s => ({
+          tabs: s.tabs.map(t =>
             t.key === tab.key
               ? {
                   ...t,
@@ -154,10 +139,10 @@ export const useEditorStore = create((set, get) => ({
                   dirty: false,
                   conflict: null,
                   largeFile: isLargeContent(content),
-                  hydrated: true
+                  hydrated: true,
                 }
               : t
-          )
+          ),
         }))
       } catch {
         get().close(tab.key)
@@ -168,10 +153,8 @@ export const useEditorStore = create((set, get) => ({
     set({ activeKey: key })
   },
   updateContent(key, content) {
-    set((s) => ({
-      tabs: s.tabs.map((t) =>
-        t.key === key ? { ...t, content, dirty: true } : t
-      )
+    set(s => ({
+      tabs: s.tabs.map(t => (t.key === key ? { ...t, content, dirty: true } : t)),
     }))
   },
   /**
@@ -181,7 +164,7 @@ export const useEditorStore = create((set, get) => ({
    * @param {{force?: boolean}} [options] force=true 表示强制覆盖磁盘
    */
   async save(key, { force = false } = {}) {
-    const tab = get().tabs.find((t) => t.key === key)
+    const tab = get().tabs.find(t => t.key === key)
     if (!tab) return { ok: false }
     const sentContent = tab.content
     pendingSaves.set(key, sentContent)
@@ -190,27 +173,27 @@ export const useEditorStore = create((set, get) => ({
         rootId: tab.rootId,
         path: tab.path,
         content: sentContent,
-        ...(force ? {} : { expectedContent: tab.diskContent })
+        ...(force ? {} : { expectedContent: tab.diskContent }),
       })
-      const latest = get().tabs.find((t) => t.key === key)
+      const latest = get().tabs.find(t => t.key === key)
       if (!latest) return { ok: true }
       // 兜底清理：避免 SSE 事件丢失时 pendingSaves 长期残留
       const fallbackTimer = setTimeout(() => {
         if (pendingSaves.get(key) === sentContent) pendingSaves.delete(key)
       }, 5000)
       fallbackTimer?.unref?.()
-      set((s) => ({
-        tabs: s.tabs.map((t) =>
+      set(s => ({
+        tabs: s.tabs.map(t =>
           t.key === key
             ? {
                 ...t,
                 diskContent: sentContent,
                 dirty: t.content !== sentContent,
                 conflict: null,
-                largeFile: isLargeContent(sentContent)
+                largeFile: isLargeContent(sentContent),
               }
             : t
-        )
+        ),
       }))
       return { ok: true }
     } catch (e) {
@@ -225,18 +208,14 @@ export const useEditorStore = create((set, get) => ({
   },
   /** 标记某个标签存在外部修改冲突 */
   markConflict(key, diskContent, deleted = false, source = 'external') {
-    set((s) => ({
-      tabs: s.tabs.map((t) =>
-        t.key === key
-          ? { ...t, conflict: { diskContent, deleted, source } }
-          : t
-      )
+    set(s => ({
+      tabs: s.tabs.map(t => (t.key === key ? { ...t, conflict: { diskContent, deleted, source } } : t)),
     }))
   },
   /** 从磁盘内容重载标签（无本地未保存更改时自动执行） */
   reloadFromDisk(key, diskContent) {
-    set((s) => ({
-      tabs: s.tabs.map((t) =>
+    set(s => ({
+      tabs: s.tabs.map(t =>
         t.key === key
           ? {
               ...t,
@@ -245,10 +224,10 @@ export const useEditorStore = create((set, get) => ({
               dirty: false,
               conflict: null,
               largeFile: isLargeContent(diskContent),
-              reloadVersion: (t.reloadVersion || 0) + 1
+              reloadVersion: (t.reloadVersion || 0) + 1,
             }
           : t
-      )
+      ),
     }))
   },
   /** 处理 SSE file-change：无脏数据自动重载，有脏数据标记冲突；source 区分 AI 写盘与外部修改 */
@@ -257,7 +236,7 @@ export const useEditorStore = create((set, get) => ({
     const key = rootId + ':' + relPath
     if (inflightChecks.has(key)) return inflightChecks.get(key)
     const task = (async () => {
-      const tab = get().tabs.find((t) => t.key === key)
+      const tab = get().tabs.find(t => t.key === key)
       if (!tab) return { action: 'ignored' }
 
       const pending = pendingSaves.get(key)
@@ -265,10 +244,7 @@ export const useEditorStore = create((set, get) => ({
       let deleted = false
       try {
         const data = await apiGet(
-          '/fs/file?rootId=' +
-            encodeURIComponent(rootId) +
-            '&path=' +
-            encodeURIComponent(relPath)
+          '/fs/file?rootId=' + encodeURIComponent(rootId) + '&path=' + encodeURIComponent(relPath)
         )
         diskContent = data.content
       } catch (e) {
@@ -279,35 +255,31 @@ export const useEditorStore = create((set, get) => ({
       // 自身保存触发的事件：只更新基线，不当作冲突
       if (pending !== undefined && diskContent === pending) {
         pendingSaves.delete(key)
-        set((s) => ({
-          tabs: s.tabs.map((t) =>
+        set(s => ({
+          tabs: s.tabs.map(t =>
             t.key === key
               ? {
                   ...t,
                   diskContent: pending,
                   dirty: t.content !== pending,
                   conflict: null,
-                  largeFile: isLargeContent(pending)
+                  largeFile: isLargeContent(pending),
                 }
               : t
-          )
+          ),
         }))
         return { action: 'self-save' }
       }
 
       if (tab.isImage) {
-        set((s) => ({
-          tabs: s.tabs.map((t) =>
-            t.key === key
-              ? { ...t, reloadVersion: (t.reloadVersion || 0) + 1 }
-              : t
-          )
+        set(s => ({
+          tabs: s.tabs.map(t => (t.key === key ? { ...t, reloadVersion: (t.reloadVersion || 0) + 1 } : t)),
         }))
         return { action: 'reloaded' }
       }
 
       // 读磁盘期间用户可能已编辑，使用最新标签状态判断脏标记
-      const latest = get().tabs.find((t) => t.key === key)
+      const latest = get().tabs.find(t => t.key === key)
       if (!latest) return { action: 'ignored' }
 
       if (!deleted && diskContent === latest.diskContent) {
@@ -326,8 +298,8 @@ export const useEditorStore = create((set, get) => ({
             new CustomEvent('workbench:notify', {
               detail: {
                 type: 'info',
-                message: 'AI 已更新此文件：' + latest.name
-              }
+                message: 'AI 已更新此文件：' + latest.name,
+              },
             })
           )
         }
@@ -342,14 +314,14 @@ export const useEditorStore = create((set, get) => ({
   },
   /** 页面加载后对已恢复的标签做一次磁盘同步检查 */
   async reconcileAllTabs() {
-    const list = get().tabs.map((t) => ({ rootId: t.rootId, path: t.path }))
+    const list = get().tabs.map(t => ({ rootId: t.rootId, path: t.path }))
     for (const item of list) {
       await get().handleExternalChange(item.rootId, item.path)
     }
   },
   /** 解决冲突：keep-local 用本地内容覆盖磁盘，use-disk 放弃本地修改 */
   async resolveConflict(key, choice) {
-    const tab = get().tabs.find((t) => t.key === key)
+    const tab = get().tabs.find(t => t.key === key)
     if (!tab || !tab.conflict) return { ok: false }
     if (choice === 'keep-local') return await get().save(key, { force: true })
     if (choice === 'use-disk') {
@@ -366,12 +338,12 @@ export const useEditorStore = create((set, get) => ({
   closeTabs(keys) {
     const closing = new Set(keys)
     if (closing.size === 0) return
-    set((s) => {
-      const tabs = s.tabs.filter((t) => !closing.has(t.key))
+    set(s => {
+      const tabs = s.tabs.filter(t => !closing.has(t.key))
       let activeKey = s.activeKey
       if (closing.has(activeKey)) {
-        const idx = s.tabs.findIndex((t) => t.key === activeKey)
-        const right = s.tabs.slice(idx + 1).find((t) => !closing.has(t.key))
+        const idx = s.tabs.findIndex(t => t.key === activeKey)
+        const right = s.tabs.slice(idx + 1).find(t => !closing.has(t.key))
         activeKey = (right || tabs[tabs.length - 1])?.key || null
       }
       return { tabs, activeKey }
@@ -380,10 +352,8 @@ export const useEditorStore = create((set, get) => ({
   /** 按路径关闭已打开的标签（文件/目录被删除时调用） */
   closeByPath(rootId, relPath) {
     const key = rootId + ':' + relPath
-    set((s) => {
-      const tabs = s.tabs.filter(
-        (t) => t.key !== key && !t.key.startsWith(key + '/')
-      )
+    set(s => {
+      const tabs = s.tabs.filter(t => t.key !== key && !t.key.startsWith(key + '/'))
       let activeKey = s.activeKey
       if (activeKey === key || activeKey.startsWith(key + '/')) {
         activeKey = tabs[tabs.length - 1]?.key || null
@@ -395,38 +365,34 @@ export const useEditorStore = create((set, get) => ({
   renameByPath(rootId, oldRelPath, newRelPath, newName) {
     const oldPrefix = rootId + ':' + oldRelPath
     const newPrefix = rootId + ':' + newRelPath
-    const mapKey = (key) =>
-      key === oldPrefix
-        ? newPrefix
-        : key.startsWith(oldPrefix + '/')
-          ? newPrefix + key.slice(oldPrefix.length)
-          : key
-    set((s) => ({
-      tabs: s.tabs.map((t) => {
+    const mapKey = key =>
+      key === oldPrefix ? newPrefix : key.startsWith(oldPrefix + '/') ? newPrefix + key.slice(oldPrefix.length) : key
+    set(s => ({
+      tabs: s.tabs.map(t => {
         const nextKey = mapKey(t.key)
         if (nextKey === t.key) return t
         return {
           ...t,
           key: nextKey,
           path: newRelPath + t.path.slice(oldRelPath.length),
-          name: t.key === oldPrefix && newName ? newName : t.name
+          name: t.key === oldPrefix && newName ? newName : t.name,
         }
       }),
-      activeKey: s.activeKey ? mapKey(s.activeKey) : null
+      activeKey: s.activeKey ? mapKey(s.activeKey) : null,
     }))
-  }
+  },
 }))
 
 /** 只持久化标签元数据，避免大文件内容撑爆 localStorage 配额 */
 export function serializeEditor() {
   const { tabs, activeKey } = useEditorStore.getState()
-  const meta = tabs.map((t) => ({
+  const meta = tabs.map(t => ({
     key: t.key,
     rootId: t.rootId,
     path: t.path,
     name: t.name,
     isImage: !!t.isImage,
-    language: t.language
+    language: t.language,
   }))
   return JSON.stringify({ tabs: meta, activeKey })
 }
@@ -440,7 +406,7 @@ function saveEditor() {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('workbench:notify', {
-          detail: { type: 'error', message: '保存标签状态失败：本地存储空间不足' }
+          detail: { type: 'error', message: '保存标签状态失败：本地存储空间不足' },
         })
       )
     }

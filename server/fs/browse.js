@@ -18,8 +18,7 @@ async function listDrives() {
         const drive = String.fromCharCode(code) + ':\\'
         try {
             if ((await fs.stat(drive)).isDirectory()) drives.push(drive)
-        } catch {
-        }
+        } catch {}
     }
 
     return drives
@@ -39,10 +38,10 @@ export async function browseDir(dirPath) {
     if (!stat.isDirectory()) throw new Error('Not a directory')
 
     // 读取目录内容，并获取子目录和父目录信息
-    const entries = await fs.readdir(resolved, {withFileTypes: true})
+    const entries = await fs.readdir(resolved, { withFileTypes: true })
     const dirs = entries
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name)
+        .filter(e => e.isDirectory())
+        .map(e => e.name)
         .sort()
     const parent = path.dirname(resolved)
 
@@ -51,6 +50,6 @@ export async function browseDir(dirPath) {
         dirs,
         parent: parent === resolved ? null : parent,
         drives: await listDrives(),
-        isRoot: parent === resolved
+        isRoot: parent === resolved,
     }
 }

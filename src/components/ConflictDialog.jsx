@@ -11,18 +11,12 @@ function lineDiff(localText, diskText) {
   const n = a.length
   const m = b.length
   if (n * m > 4_000_000) {
-    return [
-      ...a.map((text) => ({ type: '-', text })),
-      ...b.map((text) => ({ type: '+', text }))
-    ]
+    return [...a.map(text => ({ type: '-', text })), ...b.map(text => ({ type: '+', text }))]
   }
   const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1))
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      dp[i][j] =
-        a[i] === b[j]
-          ? dp[i + 1][j + 1] + 1
-          : Math.max(dp[i + 1][j], dp[i][j + 1])
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
     }
   }
   const rows = []
@@ -74,32 +68,28 @@ function collapseContext(rows, context = 3) {
  * 提供「覆盖磁盘」「放弃本地」「查看差异」三种处理方式。
  */
 export default function ConflictDialog() {
-  const tabs = useEditorStore((s) => s.tabs)
-  const activeKey = useEditorStore((s) => s.activeKey)
-  const resolveConflict = useEditorStore((s) => s.resolveConflict)
+  const tabs = useEditorStore(s => s.tabs)
+  const activeKey = useEditorStore(s => s.activeKey)
+  const resolveConflict = useEditorStore(s => s.resolveConflict)
   const [showDiff, setShowDiff] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const candidates = tabs.filter((t) => t.conflict)
-  const currentKey =
-    (candidates.find((t) => t.key === activeKey) || candidates[0])?.key || null
+  const candidates = tabs.filter(t => t.conflict)
+  const currentKey = (candidates.find(t => t.key === activeKey) || candidates[0])?.key || null
   useEffect(() => {
     setShowDiff(false)
     setError('')
   }, [currentKey])
-  const tab =
-    candidates.find((t) => t.key === activeKey) || candidates[0] || null
+  const tab = candidates.find(t => t.key === activeKey) || candidates[0] || null
 
   if (!tab || !tab.conflict) return null
 
   const { diskContent, deleted, source } = tab.conflict
   const byAi = source === 'ai'
-  const diffRows = showDiff
-    ? collapseContext(lineDiff(tab.content, deleted ? '' : diskContent))
-    : []
+  const diffRows = showDiff ? collapseContext(lineDiff(tab.content, deleted ? '' : diskContent)) : []
 
-  const choose = async (choice) => {
+  const choose = async choice => {
     if (busy) return
     setBusy(true)
     setError('')
@@ -120,19 +110,15 @@ export default function ConflictDialog() {
   return (
     <div className="conflict-backdrop">
       <div className="conflict-dialog">
-        <div className="conflict-title">
-          {deleted ? '文件已被外部删除' : '文件已被外部修改'}
-        </div>
+        <div className="conflict-title">{deleted ? '文件已被外部删除' : '文件已被外部修改'}</div>
         <div className="conflict-desc">
           {byAi ? (
             <>
-              <strong>{tab.name}</strong> 已被 AI 修改，而当前标签有你未保存的更改。
-              请选择保留哪一方的修改：
+              <strong>{tab.name}</strong> 已被 AI 修改，而当前标签有你未保存的更改。 请选择保留哪一方的修改：
             </>
           ) : (
             <>
-              <strong>{tab.name}</strong> 在磁盘上已发生变化，而当前标签有未保存的更改。
-              请选择处理方式：
+              <strong>{tab.name}</strong> 在磁盘上已发生变化，而当前标签有未保存的更改。 请选择处理方式：
             </>
           )}
         </div>
@@ -166,18 +152,10 @@ export default function ConflictDialog() {
           </div>
         ) : (
           <div className="conflict-actions">
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => choose('keep-local')}
-            >
+            <button className="primary" disabled={busy} onClick={() => choose('keep-local')}>
               {deleted ? '覆盖磁盘（重新创建文件）' : '覆盖磁盘（保留本地修改）'}
             </button>
-            <button
-              className="danger"
-              disabled={busy}
-              onClick={() => choose('use-disk')}
-            >
+            <button className="danger" disabled={busy} onClick={() => choose('use-disk')}>
               {deleted ? '放弃本地（关闭标签）' : '放弃本地（加载磁盘内容）'}
             </button>
             <button disabled={busy} onClick={() => setShowDiff(true)}>
@@ -187,18 +165,10 @@ export default function ConflictDialog() {
         )}
         {showDiff && (
           <div className="conflict-actions">
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => choose('keep-local')}
-            >
+            <button className="primary" disabled={busy} onClick={() => choose('keep-local')}>
               {deleted ? '覆盖磁盘（重新创建文件）' : '覆盖磁盘（保留本地修改）'}
             </button>
-            <button
-              className="danger"
-              disabled={busy}
-              onClick={() => choose('use-disk')}
-            >
+            <button className="danger" disabled={busy} onClick={() => choose('use-disk')}>
               {deleted ? '放弃本地（关闭标签）' : '放弃本地（加载磁盘内容）'}
             </button>
             <button disabled={busy} onClick={() => setShowDiff(false)}>

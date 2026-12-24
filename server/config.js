@@ -7,9 +7,7 @@
 export const PORT = process.env.PORT || 3001
 
 /** 本地 Ollama 服务地址，去掉末尾斜杠便于拼接 API 路径 */
-export const OLLAMA_HOST = (
-    process.env.OLLAMA_HOST || 'http://127.0.0.1:11434'
-).replace(/\/+$/, '')
+export const OLLAMA_HOST = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/+$/, '')
 
 /** AI 工具调用的最大轮次，防止模型反复调用导致死循环 */
 export const MAX_TOOL_ROUNDS = 5
@@ -39,5 +37,5 @@ export const GIT_STATUS_CATEGORY = {
     ' R': 'renamed',
     'C ': 'added',
     ' C': 'added',
-    '!!': 'ignored'
+    '!!': 'ignored',
 }

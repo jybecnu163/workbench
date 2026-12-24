@@ -43,11 +43,7 @@ function getLangExt(language) {
  */
 export function createEditor(container, { content, language, onChange, large = false, readOnly = false }) {
   const baseExts = large
-    ? [
-        oneDark,
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly)
-      ]
+    ? [oneDark, EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
     : [basicSetup, oneDark, getLangExt(language)]
   const view = new EditorView({
     state: EditorState.create({
@@ -55,14 +51,14 @@ export function createEditor(container, { content, language, onChange, large = f
       extensions: [
         ...baseExts,
         // Listener to call onChange when document changes
-        EditorView.updateListener.of((update) => {
+        EditorView.updateListener.of(update => {
           if (update.docChanged) {
             onChange && onChange(update.state.doc.toString())
           }
-        })
-      ]
+        }),
+      ],
     }),
-    parent: container
+    parent: container,
   })
   return view
 }

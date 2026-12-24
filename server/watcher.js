@@ -4,10 +4,10 @@
  */
 import chokidar from 'chokidar'
 import path from 'path'
-import {EventEmitter} from 'events'
-import {registerCleanup} from './shutdown.js'
-import {consumeAiWrite} from './ai/write-source.js'
-import {invalidateGitStatus} from './git-service.js'
+import { EventEmitter } from 'events'
+import { registerCleanup } from './shutdown.js'
+import { consumeAiWrite } from './ai/write-source.js'
+import { invalidateGitStatus } from './git-service.js'
 
 /** rootId -> chokidar 监听器，避免重复监听同一目录 */
 const watchers = new Map()
@@ -23,14 +23,14 @@ export function watchRoot(root) {
     if (watchers.has(root.id)) return
     const rootDir = path.resolve(root.path).replace(/\\/g, '/').replace(/\/+$/, '')
     const w = chokidar.watch(root.path, {
-        ignored: (p) => {
+        ignored: p => {
             const name = String(p).split(/[\\/]/).pop()
             // 忽略原子写盘产生的临时文件，避免无意义的事件噪声
             if (name.includes('.wb-tmp-')) return true
             return root.ignore && root.ignore.includes(name)
         },
         ignoreInitial: true,
-        depth: 4
+        depth: 4,
     })
     w.on('all', (event, filePath) => {
         const full = String(filePath).replace(/\\/g, '/')
@@ -38,9 +38,7 @@ export function watchRoot(root) {
             process.platform === 'win32'
                 ? full.slice(0, rootDir.length).toLowerCase() === rootDir.toLowerCase()
                 : full.startsWith(rootDir + '/')
-        const relPath = sameRoot && full.length > rootDir.length
-            ? full.slice(rootDir.length + 1)
-            : ''
+        const relPath = sameRoot && full.length > rootDir.length ? full.slice(rootDir.length + 1) : ''
         const normRel = relPath.replace(/\\/g, '/')
         const source = consumeAiWrite(root.id, normRel) ? 'ai' : 'external'
         invalidateGitStatus(root.id)
@@ -49,7 +47,7 @@ export function watchRoot(root) {
             event,
             path: filePath,
             relPath,
-            source
+            source,
         })
     })
     watchers.set(root.id, w)

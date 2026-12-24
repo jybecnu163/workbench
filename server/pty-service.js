@@ -6,8 +6,8 @@
 import pty from 'node-pty'
 import os from 'os'
 import fs from 'fs/promises'
-import {getWorkspace} from './workspace.js'
-import {getTerminalState} from './terminal-state.js'
+import { getWorkspace } from './workspace.js'
+import { getTerminalState } from './terminal-state.js'
 
 /**
  * 选择本机默认 shell 及其启动参数。
@@ -15,12 +15,10 @@ import {getTerminalState} from './terminal-state.js'
  */
 function shellLaunch() {
     if (process.platform === 'win32') {
-        return {shell: 'powershell.exe', args: ['-NoLogo'], fallback: 'cmd.exe'}
+        return { shell: 'powershell.exe', args: ['-NoLogo'], fallback: 'cmd.exe' }
     }
-    const shell =
-        process.env.SHELL ||
-        (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash')
-    return {shell, args: ['-l'], fallback: '/bin/sh'}
+    const shell = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash')
+    return { shell, args: ['-l'], fallback: '/bin/sh' }
 }
 
 /**
@@ -64,7 +62,7 @@ async function isDir(dir) {
 async function initialCwd() {
     const saved = (await getTerminalState()).cwd
     const ws = await getWorkspace()
-    const candidates = [saved, ...ws.roots.map((r) => r.path), os.homedir()]
+    const candidates = [saved, ...ws.roots.map(r => r.path), os.homedir()]
     for (const dir of candidates) {
         if (await isDir(dir)) return dir
     }
@@ -76,13 +74,13 @@ async function initialCwd() {
  * @param {{cols?: number, rows?: number, cwd?: string}} options 初始尺寸与目录
  * @returns {Promise<{proc: Object, cwd: string, hook: string}>} PTY 实例、初始目录与 OSC 7 hook
  */
-export async function spawnTerminal({cols = 80, rows = 24, cwd} = {}) {
-    const {shell, args, fallback} = shellLaunch()
+export async function spawnTerminal({ cols = 80, rows = 24, cwd } = {}) {
+    const { shell, args, fallback } = shellLaunch()
     const startDir = (await isDir(cwd)) ? cwd : await initialCwd()
     const env = {
         ...process.env,
         TERM: 'xterm-256color',
-        COLORTERM: 'truecolor'
+        COLORTERM: 'truecolor',
     }
     // 避免继承宿主环境的 PROMPT_COMMAND 与注入的 hook 冲突
     delete env.PROMPT_COMMAND
@@ -92,7 +90,7 @@ export async function spawnTerminal({cols = 80, rows = 24, cwd} = {}) {
         cols: Math.max(20, Math.min(400, Number(cols) || 80)),
         rows: Math.max(5, Math.min(200, Number(rows) || 24)),
         cwd: startDir,
-        env
+        env,
     }
 
     let proc
@@ -103,5 +101,5 @@ export async function spawnTerminal({cols = 80, rows = 24, cwd} = {}) {
         proc = pty.spawn(fallback, [], options)
     }
 
-    return {proc, cwd: startDir, hook: cwdHook(shell)}
+    return { proc, cwd: startDir, hook: cwdHook(shell) }
 }

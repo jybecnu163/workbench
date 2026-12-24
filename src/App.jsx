@@ -10,8 +10,8 @@ import { subscribeEvents } from './api'
 
 // App component that manages the layout and functionality of the workbench
 export default function App() {
-  const load = useWorkspaceStore((s) => s.load)
-  const roots = useWorkspaceStore((s) => s.roots)
+  const load = useWorkspaceStore(s => s.load)
+  const roots = useWorkspaceStore(s => s.roots)
   const leftRef = useRef(null)
   const rightRef = useRef(null)
   const terminalRef = useRef(null)
@@ -23,26 +23,34 @@ export default function App() {
     useEditorStore
       .getState()
       .hydrateTabs()
-      .finally(() => useEditorStore.getState().reconcileAllTabs().catch(() => {}))
+      .finally(() =>
+        useEditorStore
+          .getState()
+          .reconcileAllTabs()
+          .catch(() => {})
+      )
     const es = subscribeEvents(
       {
         'root-added': () => load(),
         'root-removed': () => load(),
-        'file-change': (payload) => {
+        'file-change': payload => {
           if (payload?.relPath) {
             useEditorStore
               .getState()
               .handleExternalChange(payload.rootId, payload.relPath, payload.source)
               .catch(() => {})
           }
-        }
+        },
       },
       {
         // 重连成功后补齐断线期间错过的根目录与标签状态
         onReconnect: () => {
           load().catch(() => {})
-          useEditorStore.getState().reconcileAllTabs().catch(() => {})
-        }
+          useEditorStore
+            .getState()
+            .reconcileAllTabs()
+            .catch(() => {})
+        },
       }
     )
     return () => es.close()
@@ -50,7 +58,7 @@ export default function App() {
 
   useEffect(() => {
     // Handle keyboard shortcuts for toggling panels
-    const handler = (e) => {
+    const handler = e => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
         e.preventDefault()
         toggleLeft()
@@ -108,24 +116,10 @@ export default function App() {
           AI
         </button>
       </div>
-      <PanelGroup
-        direction="vertical"
-        className="main-panels"
-        autoSaveId="workbench-vertical"
-      >
+      <PanelGroup direction="vertical" className="main-panels" autoSaveId="workbench-vertical">
         <Panel defaultSize={72} minSize={30}>
-          <PanelGroup
-            direction="horizontal"
-            autoSaveId="workbench-layout"
-          >
-            <Panel
-              ref={leftRef}
-              collapsible
-              collapsedSize={0}
-              defaultSize={20}
-              minSize={10}
-              maxSize={50}
-            >
+          <PanelGroup direction="horizontal" autoSaveId="workbench-layout">
+            <Panel ref={leftRef} collapsible collapsedSize={0} defaultSize={20} minSize={10} maxSize={50}>
               <LeftPanel />
             </Panel>
             <PanelResizeHandle className="resize-handle" />
@@ -133,14 +127,7 @@ export default function App() {
               <EditorArea />
             </Panel>
             <PanelResizeHandle className="resize-handle" />
-            <Panel
-              ref={rightRef}
-              collapsible
-              collapsedSize={0}
-              defaultSize={28}
-              minSize={15}
-              maxSize={60}
-            >
+            <Panel ref={rightRef} collapsible collapsedSize={0} defaultSize={28} minSize={15} maxSize={60}>
               <AIPanel />
             </Panel>
           </PanelGroup>
@@ -156,10 +143,7 @@ export default function App() {
           onCollapse={() => setTerminalCollapsed(true)}
           onExpand={() => setTerminalCollapsed(false)}
         >
-          <TerminalPanel
-            collapsed={terminalCollapsed}
-            onToggle={toggleTerminal}
-          />
+          <TerminalPanel collapsed={terminalCollapsed} onToggle={toggleTerminal} />
         </Panel>
       </PanelGroup>
       <div className="status-bar">

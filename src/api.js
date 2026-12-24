@@ -9,8 +9,8 @@ export function bootstrapAuth() {
   if (authToken) return Promise.resolve(authToken)
   if (bootstrapPromise) return bootstrapPromise
   bootstrapPromise = fetch(BASE + '/health')
-    .then((res) => res.json())
-    .then((data) => {
+    .then(res => res.json())
+    .then(data => {
       authToken = data.token || ''
       if (authToken) sessionStorage.setItem(TOKEN_KEY, authToken)
       return authToken
@@ -30,7 +30,7 @@ export function getAuthToken() {
 function withToken(options = {}) {
   return {
     ...options,
-    headers: { ...(options.headers || {}), 'X-Workbench-Token': getAuthToken() }
+    headers: { ...(options.headers || {}), 'X-Workbench-Token': getAuthToken() },
   }
 }
 
@@ -70,7 +70,7 @@ export function apiPost(url, body, signal) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal
+    signal,
   })
 }
 
@@ -84,7 +84,7 @@ export function apiPut(url, body) {
   return request(url, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
   })
 }
 
@@ -98,7 +98,7 @@ export function apiPatch(url, body) {
   return request(url, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
   })
 }
 
@@ -112,7 +112,7 @@ export function apiDelete(url, body) {
   return request(url, {
     method: 'DELETE',
     headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined
+    body: body ? JSON.stringify(body) : undefined,
   })
 }
 
@@ -122,11 +122,9 @@ export function apiDelete(url, body) {
  * @returns {EventSource} - The EventSource instance for subscribing to events.
  */
 export function subscribeEvents(handlers, { onOpen, onReconnect } = {}) {
-  const es = new EventSource(
-    BASE + '/events?token=' + encodeURIComponent(getAuthToken())
-  )
+  const es = new EventSource(BASE + '/events?token=' + encodeURIComponent(getAuthToken()))
   Object.entries(handlers).forEach(([event, fn]) => {
-    es.addEventListener(event, (e) => {
+    es.addEventListener(event, e => {
       try {
         fn(JSON.parse(e.data))
       } catch {
@@ -161,12 +159,15 @@ export async function streamChat(
   let res
   try {
     if (!getAuthToken()) await bootstrapAuth()
-    res = await fetch(BASE + '/ai/chat', withToken({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal
-    }))
+    res = await fetch(
+      BASE + '/ai/chat',
+      withToken({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      })
+    )
   } catch (e) {
     onError && onError(e.name === 'AbortError' ? e : new Error('生成中断，可重试'))
     return

@@ -34,8 +34,7 @@ export async function atomicWriteFile(file, content) {
             } finally {
                 await dirHandle.close()
             }
-        } catch {
-        }
+        } catch {}
     } catch (e) {
         if (handle) await handle.close().catch(() => {})
         await fs.unlink(tmp).catch(() => {})

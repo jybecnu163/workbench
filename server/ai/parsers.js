@@ -62,19 +62,14 @@ function extractJsonObjects(text) {
 function parseLooseToolObject(raw) {
     try {
         return JSON.parse(raw)
-    } catch {
-    }
+    } catch {}
     const name = raw.match(/"(?:name|tool)"\s*:\s*"([^"]+)"/)?.[1]
     if (!name) return null
-    const get = (key) => {
-        const m = raw.match(
-            new RegExp('"' + key + '"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"', 's')
-        )
+    const get = key => {
+        const m = raw.match(new RegExp('"' + key + '"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"', 's'))
         if (!m) return undefined
         try {
-            return JSON.parse(
-                '"' + m[1].replace(/\n/g, '\\n').replace(/\r/g, '\\r') + '"'
-            )
+            return JSON.parse('"' + m[1].replace(/\n/g, '\\n').replace(/\r/g, '\\r') + '"')
         } catch {
             return m[1]
         }
@@ -86,8 +81,8 @@ function parseLooseToolObject(raw) {
             path: get('path'),
             content: get('content'),
             find: get('find'),
-            replace: get('replace')
-        }
+            replace: get('replace'),
+        },
     }
 }
 
@@ -98,28 +93,16 @@ function parseLooseToolObject(raw) {
  */
 export function parseTextToolCalls(content) {
     const calls = []
-    const known = [
-        'list_dir',
-        'read_file',
-        'write_file',
-        'patch_file',
-        'delete_file'
-    ]
+    const known = ['list_dir', 'read_file', 'write_file', 'patch_file', 'delete_file']
     for (const raw of extractJsonObjects(content)) {
         const obj = parseLooseToolObject(raw)
         if (!obj) continue
         const name = obj.name || obj.tool || obj.function?.name
-        const args =
-            obj.arguments || obj.args || obj.parameters || obj.function?.arguments
-        if (
-            typeof name === 'string' &&
-            known.includes(name) &&
-            args &&
-            typeof args === 'object'
-        ) {
+        const args = obj.arguments || obj.args || obj.parameters || obj.function?.arguments
+        if (typeof name === 'string' && known.includes(name) && args && typeof args === 'object') {
             calls.push({
                 id: 'text_' + calls.length,
-                function: {name, arguments: args}
+                function: { name, arguments: args },
             })
         }
     }

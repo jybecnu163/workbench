@@ -3,11 +3,11 @@
  * 仅接受来自 127.0.0.1 的连接，与文件 API 的安全边界一致；
  * 终端进程以当前用户身份运行，不拼接用户命令，避免命令注入。
  */
-import {WebSocketServer} from 'ws'
-import {spawnTerminal} from '../pty-service.js'
-import {saveTerminalState} from '../terminal-state.js'
-import {authorizeUpgrade} from '../auth.js'
-import {registerCleanup} from '../shutdown.js'
+import { WebSocketServer } from 'ws'
+import { spawnTerminal } from '../pty-service.js'
+import { saveTerminalState } from '../terminal-state.js'
+import { authorizeUpgrade } from '../auth.js'
+import { registerCleanup } from '../shutdown.js'
 
 /** 活跃终端会话集合，退出时统一终止 PTY 子进程 */
 const sessions = new Set()
@@ -22,7 +22,7 @@ registerCleanup(() => {
  * @returns {WebSocketServer} WebSocket 服务实例
  */
 export function registerTerminalWs(server) {
-    const wss = new WebSocketServer({noServer: true, maxPayload: 256 * 1024})
+    const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 })
 
     server.on('upgrade', (req, socket, head) => {
         let url
@@ -33,7 +33,7 @@ export function registerTerminalWs(server) {
         }
         if (url.pathname !== '/api/terminal/ws') return
         if (!authorizeUpgrade(req, socket)) return
-        wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.handleUpgrade(req, socket, head, ws => {
             wss.emit('connection', ws, req)
         })
     })
@@ -44,29 +44,29 @@ export function registerTerminalWs(server) {
         try {
             session = await spawnTerminal({
                 cols: Number(url.searchParams.get('cols')) || 80,
-                rows: Number(url.searchParams.get('rows')) || 24
+                rows: Number(url.searchParams.get('rows')) || 24,
             })
         } catch (e) {
-            send(ws, {type: 'error', message: '启动终端失败: ' + e.message})
+            send(ws, { type: 'error', message: '启动终端失败: ' + e.message })
             ws.close()
             return
         }
-        const {proc, cwd, hook} = session
+        const { proc, cwd, hook } = session
 
         let closed = false
-        send(ws, {type: 'cwd', cwd})
+        send(ws, { type: 'cwd', cwd })
         // 等 shell 提示符就绪后再注入 OSC 7 hook，避免与启动输出交错
         const hookTimer = hook
             ? setTimeout(() => {
                   if (!closed) proc.write(hook)
               }, 150)
             : null
-        const onData = (data) => send(ws, {type: 'output', data})
-        const onExit = (code) => send(ws, {type: 'exit', code})
+        const onData = data => send(ws, { type: 'output', data })
+        const onExit = code => send(ws, { type: 'exit', code })
         const dataSub = proc.onData(onData)
         const exitSub = proc.onExit(onExit)
 
-        ws.on('message', (raw) => {
+        ws.on('message', raw => {
             let msg
             try {
                 msg = JSON.parse(raw.toString())
@@ -79,13 +79,9 @@ export function registerTerminalWs(server) {
                 const cols = Math.max(20, Math.min(400, Number(msg.cols) || 80))
                 const rows = Math.max(5, Math.min(200, Number(msg.rows) || 24))
                 proc.resize(cols, rows)
-                saveTerminalState({cols, rows}).catch(() => {})
-            } else if (
-                msg.type === 'cwd' &&
-                typeof msg.cwd === 'string' &&
-                msg.cwd.length < 1024
-            ) {
-                saveTerminalState({cwd: msg.cwd}).catch(() => {})
+                saveTerminalState({ cols, rows }).catch(() => {})
+            } else if (msg.type === 'cwd' && typeof msg.cwd === 'string' && msg.cwd.length < 1024) {
+                saveTerminalState({ cwd: msg.cwd }).catch(() => {})
             }
         })
 
@@ -98,7 +94,7 @@ export function registerTerminalWs(server) {
             exitSub.dispose()
             if (proc.pid) proc.kill()
         }
-        const record = {cleanup}
+        const record = { cleanup }
         sessions.add(record)
         ws.on('close', cleanup)
         ws.on('error', cleanup)

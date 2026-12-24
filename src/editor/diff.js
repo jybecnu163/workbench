@@ -18,6 +18,6 @@ export function minimalChanges(oldText, newText) {
   return {
     from: start,
     to: oldText.length - end,
-    insert: newText.slice(start, newText.length - end)
+    insert: newText.slice(start, newText.length - end),
   }
 }

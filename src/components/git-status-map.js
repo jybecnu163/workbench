@@ -7,7 +7,7 @@ const PRIORITY = {
   added: 2,
   untracked: 2,
   deleted: 3,
-  modified: 4
+  modified: 4,
 }
 
 /**

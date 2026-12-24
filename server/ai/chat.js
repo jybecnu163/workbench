@@ -3,12 +3,12 @@
  * 负责授权校验、上下文拼装、工具调用循环与兜底逻辑，
  * 最终通过 SSE 把思考、回答和工具执行过程流式返回给前端。
  */
-import {getRoot} from '../workspace.js'
-import {ACTION_RE, AI_CODEBLOCK_FALLBACK, MAX_TOOL_ROUNDS} from '../config.js'
-import {createSender, listModels, streamOnce} from './ollama.js'
-import {buildAttachmentNote, buildSystemPrompt} from './prompts.js'
-import {extractCodeBlock, parseArgs} from './parsers.js'
-import {actionLabel, executeTool, resolveTarget} from './tools.js'
+import { getRoot } from '../workspace.js'
+import { ACTION_RE, AI_CODEBLOCK_FALLBACK, MAX_TOOL_ROUNDS } from '../config.js'
+import { createSender, listModels, streamOnce } from './ollama.js'
+import { buildAttachmentNote, buildSystemPrompt } from './prompts.js'
+import { extractCodeBlock, parseArgs } from './parsers.js'
+import { actionLabel, executeTool, resolveTarget } from './tools.js'
 
 /**
  * 根据前端上下文找出真正允许 AI 访问的工作目录。
@@ -17,12 +17,10 @@ import {actionLabel, executeTool, resolveTarget} from './tools.js'
  * @returns {Promise<Array>} 授权工作目录列表
  */
 async function authorizedRoots(context) {
-    const ids = (context?.roots || [])
-        .filter((r) => r.includeInAI)
-        .map((r) => r.id)
+    const ids = (context?.roots || []).filter(r => r.includeInAI).map(r => r.id)
     if (!ids.length) return []
-    const roots = await Promise.all(ids.map((id) => getRoot(id)))
-    return roots.filter((r) => r && r.includeInAI !== false)
+    const roots = await Promise.all(ids.map(id => getRoot(id)))
+    return roots.filter(r => r && r.includeInAI !== false)
 }
 
 /**
@@ -31,7 +29,7 @@ async function authorizedRoots(context) {
  * @param {Object} body 请求体 {messages, context, model}
  * @param {Object} res Express 响应对象
  */
-export async function chatStream({messages, context, model}, res) {
+export async function chatStream({ messages, context, model }, res) {
     const send = createSender(res)
 
     // 未指定模型时使用本地第一个可用模型
@@ -44,8 +42,7 @@ export async function chatStream({messages, context, model}, res) {
     }
     if (!chosen) {
         send('error', {
-            message:
-                modelsError || 'Ollama 中没有可用模型，请先执行 ollama pull <模型名>'
+            message: modelsError || 'Ollama 中没有可用模型，请先执行 ollama pull <模型名>',
         })
         res.end()
         return
@@ -63,15 +60,12 @@ export async function chatStream({messages, context, model}, res) {
                 if (last?.role === 'user') {
                     apiMessages[apiMessages.length - 1] = {
                         ...last,
-                        content: last.content + note
+                        content: last.content + note,
                     }
                 }
             }
         }
-        const conversation = [
-            {role: 'system', content: buildSystemPrompt(context, roots)},
-            ...apiMessages
-        ]
+        const conversation = [{ role: 'system', content: buildSystemPrompt(context, roots) }, ...apiMessages]
 
         let hasRead = false
         let hasWrite = false
@@ -79,7 +73,7 @@ export async function chatStream({messages, context, model}, res) {
 
         // 工具调用可能多轮：模型调用 -> 执行 -> 结果回传 -> 模型继续
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-            const {content, toolCalls} = await streamOnce(conversation, chosen, send)
+            const { content, toolCalls } = await streamOnce(conversation, chosen, send)
 
             if (!toolCalls.length) {
                 // 兜底一：模型只输出了完整代码块，需显式开启开关且仅对附件目标生效
@@ -91,16 +85,16 @@ export async function chatStream({messages, context, model}, res) {
                     code.length > 200
                 ) {
                     const file = context.attachedFiles[0]
-                    const root = roots.find((r) => r.id === file.rootId)
+                    const root = roots.find(r => r.id === file.rootId)
                     if (root) {
                         send('tool_call', {
                             name: 'write_file',
-                            args: {rootId: file.rootId, path: file.path},
-                            summary: '写入文件 ' + file.path
+                            args: { rootId: file.rootId, path: file.path },
+                            summary: '写入文件 ' + file.path,
                         })
                         const result = await executeTool(
                             'write_file',
-                            {rootId: file.rootId, path: file.path, content: code},
+                            { rootId: file.rootId, path: file.path, content: code },
                             roots,
                             context
                         )
@@ -108,10 +102,10 @@ export async function chatStream({messages, context, model}, res) {
                             ok: result.ok,
                             summary: result.ok
                                 ? '写入文件 ' + file.path + ' 完成'
-                                : '写入文件 ' + file.path + ' 失败：' + result.error
+                                : '写入文件 ' + file.path + ' 失败：' + result.error,
                         })
-                        conversation.push({role: 'assistant', content})
-                        conversation.push({role: 'tool', content: JSON.stringify(result)})
+                        conversation.push({ role: 'assistant', content })
+                        conversation.push({ role: 'tool', content: JSON.stringify(result) })
                         if (result.ok) {
                             hasWrite = true
                             continue
@@ -129,12 +123,12 @@ export async function chatStream({messages, context, model}, res) {
                     conversation.push({
                         role: 'system',
                         content:
-                            '用户要求修改附件文件。你必须立即调用 write_file 或 patch_file 工具实际修改文件；大文件请用 patch_file 做局部替换。不要只输出解释或示例代码。'
+                            '用户要求修改附件文件。你必须立即调用 write_file 或 patch_file 工具实际修改文件；大文件请用 patch_file 做局部替换。不要只输出解释或示例代码。',
                     })
                     continue
                 }
 
-                send('done', {model: chosen})
+                send('done', { model: chosen })
                 res.end()
                 return
             }
@@ -143,39 +137,35 @@ export async function chatStream({messages, context, model}, res) {
             const calls = toolCalls.map((c, i) => ({
                 id: c.id || 'tool_' + round + '_' + i,
                 name: c.function?.name || c.name || '',
-                args: parseArgs(c.function?.arguments || c.arguments)
+                args: parseArgs(c.function?.arguments || c.arguments),
             }))
-            const prepared = calls.map((call) => {
-                const {rootId, relPath} = resolveTarget(
-                    call.args,
-                    roots,
-                    context?.attachedFiles
-                )
+            const prepared = calls.map(call => {
+                const { rootId, relPath } = resolveTarget(call.args, roots, context?.attachedFiles)
                 const displayArgs = {
                     ...call.args,
                     rootId: rootId || call.args.rootId,
-                    path: relPath || call.args.path
+                    path: relPath || call.args.path,
                 }
-                return {call, displayArgs}
+                return { call, displayArgs }
             })
 
             // 按 Ollama 要求：先放 assistant 的 tool_calls，再放工具结果
             conversation.push({
                 role: 'assistant',
                 content,
-                tool_calls: prepared.map(({call, displayArgs}) => ({
+                tool_calls: prepared.map(({ call, displayArgs }) => ({
                     id: call.id,
-                    function: {name: call.name, arguments: displayArgs}
-                }))
+                    function: { name: call.name, arguments: displayArgs },
+                })),
             })
 
-            for (const {call, displayArgs} of prepared) {
+            for (const { call, displayArgs } of prepared) {
                 const label = actionLabel(call.name, displayArgs)
                 // 执行前先发事件，让界面实时显示“正在执行”
                 send('tool_call', {
                     name: call.name,
                     args: displayArgs,
-                    summary: label
+                    summary: label,
                 })
                 const result = await executeTool(call.name, call.args, roots, context)
                 if (result.pendingProposal) {
@@ -186,22 +176,18 @@ export async function chatStream({messages, context, model}, res) {
                         content: JSON.stringify({
                             ok: false,
                             pendingProposal: true,
-                            message: '该操作需要用户确认，已生成待确认提案'
-                        })
+                            message: '该操作需要用户确认，已生成待确认提案',
+                        }),
                     })
                 } else {
                     send('tool_result', {
                         ok: result.ok,
-                        summary: result.ok ? label + ' 完成' : label + ' 失败：' + result.error
+                        summary: result.ok ? label + ' 完成' : label + ' 失败：' + result.error,
                     })
-                    conversation.push({role: 'tool', content: JSON.stringify(result)})
+                    conversation.push({ role: 'tool', content: JSON.stringify(result) })
                 }
                 if (call.name === 'read_file') hasRead = true
-                if (
-                    call.name === 'write_file' ||
-                    call.name === 'patch_file' ||
-                    call.name === 'delete_file'
-                ) {
+                if (call.name === 'write_file' || call.name === 'patch_file' || call.name === 'delete_file') {
                     hasWrite = true
                 }
             }
@@ -217,13 +203,13 @@ export async function chatStream({messages, context, model}, res) {
                 conversation.push({
                     role: 'system',
                     content:
-                        '请根据读取到的文件内容，直接调用 write_file 或 patch_file 修改附件文件，不要只在对话中给出示例代码。'
+                        '请根据读取到的文件内容，直接调用 write_file 或 patch_file 修改附件文件，不要只在对话中给出示例代码。',
                 })
             }
         }
-        send('error', {message: '工具调用轮次达到上限，已停止'})
+        send('error', { message: '工具调用轮次达到上限，已停止' })
     } catch (e) {
-        send('error', {message: e.message})
+        send('error', { message: e.message })
     }
     res.end()
 }
@@ -237,6 +223,6 @@ function proposalPayload(p) {
         relPath: p.relPath,
         reason: p.reason,
         summary: p.summary,
-        diff: p.diff
+        diff: p.diff,
     }
 }

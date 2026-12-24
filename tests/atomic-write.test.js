@@ -28,7 +28,7 @@ describe('atomicWriteFile', () => {
     await atomicWriteFile(file, 'new-value')
     assert.equal(await fs.readFile(file, 'utf-8'), 'new-value')
     const names = await fs.readdir(tmp)
-    assert.ok(!names.some((n) => n.includes('.wb-tmp-')))
+    assert.ok(!names.some(n => n.includes('.wb-tmp-')))
   })
 
   it('写入失败时清理临时文件', async () => {
@@ -37,6 +37,6 @@ describe('atomicWriteFile', () => {
     // 目标是一个目录，rename 会失败，应清理临时文件
     await assert.rejects(() => atomicWriteFile(dir, 'x'))
     const names = await fs.readdir(dir)
-    assert.ok(!names.some((n) => n.includes('.wb-tmp-')))
+    assert.ok(!names.some(n => n.includes('.wb-tmp-')))
   })
 })

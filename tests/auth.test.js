@@ -44,11 +44,11 @@ function request(server, pathname, { host, origin, token: tok } = {}) {
         port: server.address().port,
         path: pathname,
         method: 'GET',
-        headers
+        headers,
       },
-      (res) => {
+      res => {
         let body = ''
-        res.on('data', (c) => (body += c))
+        res.on('data', c => (body += c))
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }))
       }
     )
@@ -66,11 +66,11 @@ describe('本机鉴权 authMiddleware', () => {
     registerHealthRoutesStub(app)
     app.get('/api/*', (req, res) => res.json({ ok: true }))
     server = http.createServer(app)
-    await new Promise((r) => server.listen(0, '127.0.0.1', r))
+    await new Promise(r => server.listen(0, '127.0.0.1', r))
   })
 
   after(async () => {
-    await new Promise((r) => server.close(r))
+    await new Promise(r => server.close(r))
   })
 
   const localHost = '127.0.0.1:' + PORT
@@ -91,7 +91,7 @@ describe('本机鉴权 authMiddleware', () => {
   it('拒绝跨站 Origin', async () => {
     const res = await request(server, '/api/health', {
       host: localHost,
-      origin: 'http://evil.com'
+      origin: 'http://evil.com',
     })
     assert.equal(res.status, 403)
   })
@@ -105,7 +105,7 @@ describe('本机鉴权 authMiddleware', () => {
     const res = await request(server, '/api/fs/tree', {
       host: localHost,
       origin: devOrigin,
-      token
+      token,
     })
     assert.equal(res.status, 200)
   })

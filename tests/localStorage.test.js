@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 // Node 环境无 localStorage，注入最小 stub 以供 store 模块加载
 const store = new Map()
 globalThis.localStorage = {
-  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  getItem: k => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k),
-  clear: () => store.clear()
+  removeItem: k => store.delete(k),
+  clear: () => store.clear(),
 }
 
 const { serializeEditor, useEditorStore } = await import('../src/store/editorStore.js')
@@ -33,10 +33,10 @@ describe('editorStore 轻量化持久化', () => {
           language: 'javascript',
           reloadVersion: 3,
           conflict: { diskContent: 'other' },
-          hydrated: true
-        }
+          hydrated: true,
+        },
       ],
-      activeKey: 'r:a.js'
+      activeKey: 'r:a.js',
     })
     const raw = JSON.parse(serializeEditor())
     assert.equal(raw.tabs.length, 1)
@@ -53,7 +53,7 @@ describe('aiStore 对话历史裁剪', () => {
   it('不超过 60 条', () => {
     const messages = Array.from({ length: 100 }, (_, i) => ({
       role: 'user',
-      content: 'msg' + i
+      content: 'msg' + i,
     }))
     const trimmed = trimMessages(messages)
     assert.equal(trimmed.length, 60)
@@ -64,7 +64,7 @@ describe('aiStore 对话历史裁剪', () => {
   it('总字符超出 500KB 时从旧消息裁剪', () => {
     const messages = Array.from({ length: 20 }, (_, i) => ({
       role: 'assistant',
-      content: 'x'.repeat(40 * 1024) + i
+      content: 'x'.repeat(40 * 1024) + i,
     }))
     const trimmed = trimMessages(messages)
     const total = trimmed.reduce((s, m) => s + m.content.length, 0)

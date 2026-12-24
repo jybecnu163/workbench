@@ -4,28 +4,28 @@
  */
 import express from 'express'
 import path from 'path'
-import {fileURLToPath} from 'url'
-import {existsSync} from 'fs'
-import {PORT} from './config.js'
-import {initAuth, authMiddleware} from './auth.js'
-import {installShutdownHandlers, registerCleanup} from './shutdown.js'
-import {getWorkspace} from './workspace.js'
-import {watchAll} from './watcher.js'
-import {registerHealthRoutes} from './routes/health.js'
-import {registerGitRoutes} from './routes/git.js'
-import {registerWorkspaceRoutes} from './routes/workspace.js'
-import {registerFsRoutes} from './routes/fs.js'
-import {registerSearchRoutes} from './routes/search.js'
-import {registerEventRoutes} from './routes/events.js'
-import {registerAiRoutes} from './routes/ai.js'
-import {registerTerminalWs} from './routes/terminal.js'
+import { fileURLToPath } from 'url'
+import { existsSync } from 'fs'
+import { PORT } from './config.js'
+import { initAuth, authMiddleware } from './auth.js'
+import { installShutdownHandlers, registerCleanup } from './shutdown.js'
+import { getWorkspace } from './workspace.js'
+import { watchAll } from './watcher.js'
+import { registerHealthRoutes } from './routes/health.js'
+import { registerGitRoutes } from './routes/git.js'
+import { registerWorkspaceRoutes } from './routes/workspace.js'
+import { registerFsRoutes } from './routes/fs.js'
+import { registerSearchRoutes } from './routes/search.js'
+import { registerEventRoutes } from './routes/events.js'
+import { registerAiRoutes } from './routes/ai.js'
+import { registerTerminalWs } from './routes/terminal.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 
 // 本机鉴权（Host/Origin/CORS/token），并解析较大 JSON 请求体（AI 写入文件需要）
 app.use(authMiddleware)
-app.use(express.json({limit: '10mb'}))
+app.use(express.json({ limit: '10mb' }))
 
 // 按模块注册 API 路由
 registerHealthRoutes(app)
@@ -40,9 +40,9 @@ registerAiRoutes(app)
 const distDir = path.resolve(__dirname, '../dist')
 if (existsSync(distDir)) {
     app.use(express.static(distDir))
-    app.use((req, res, next) => {
+    app.use((req, res) => {
         if (req.path.startsWith('/api')) {
-            return res.status(404).json({error: 'Not found'})
+            return res.status(404).json({ error: 'Not found' })
         }
         res.sendFile(path.join(distDir, 'index.html'))
     })
@@ -61,7 +61,7 @@ installShutdownHandlers()
 // 最后关闭 HTTP server，确保监听句柄在退出前释放
 registerCleanup(
     () =>
-        new Promise((resolve) => {
+        new Promise(resolve => {
             if (!server.listening) return resolve()
             server.close(() => resolve())
             // 强制断开 SSE 等长连接，避免 server.close 无限等待

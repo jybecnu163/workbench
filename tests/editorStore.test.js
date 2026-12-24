@@ -3,17 +3,17 @@ import assert from 'node:assert/strict'
 
 const storage = new Map()
 globalThis.localStorage = {
-  getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+  getItem: k => (storage.has(k) ? storage.get(k) : null),
   setItem: (k, v) => storage.set(k, String(v)),
-  removeItem: (k) => storage.delete(k)
+  removeItem: k => storage.delete(k),
 }
 globalThis.sessionStorage = {
   getItem: () => 'test-token',
-  setItem: () => {}
+  setItem: () => {},
 }
 globalThis.window = {
   addEventListener: () => {},
-  dispatchEvent: () => {}
+  dispatchEvent: () => {},
 }
 
 let disk = {}
@@ -21,7 +21,7 @@ function jsonResponse(data, status = 200) {
   return {
     ok: status >= 200 && status < 300,
     status,
-    json: async () => data
+    json: async () => data,
   }
 }
 
@@ -38,10 +38,7 @@ globalThis.fetch = async (url, options = {}) => {
     const key = body.rootId + ':' + body.path
     const current = key in disk ? disk[key] : ''
     if (body.expectedContent !== undefined && body.expectedContent !== current) {
-      return jsonResponse(
-        { code: 'FILE_CONFLICT', diskContent: current, error: 'conflict' },
-        409
-      )
+      return jsonResponse({ code: 'FILE_CONFLICT', diskContent: current, error: 'conflict' }, 409)
     }
     disk[key] = body.content
     return jsonResponse({ ok: true })
@@ -54,7 +51,7 @@ const { useEditorStore } = await import('../src/store/editorStore.js')
 const ROOT = 'r1'
 const PATH = 'a.txt'
 const KEY = ROOT + ':' + PATH
-const tabOf = () => useEditorStore.getState().tabs.find((t) => t.key === KEY)
+const tabOf = () => useEditorStore.getState().tabs.find(t => t.key === KEY)
 
 beforeEach(() => {
   storage.clear()

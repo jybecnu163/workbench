@@ -2,8 +2,8 @@
  * 工作目录管理路由。
  * 负责目录的增删改查，并在增删时同步文件监听与 SSE 广播。
  */
-import {addRoot, getWorkspace, removeRoot, updateRoot} from '../workspace.js'
-import {events, unwatchRoot, watchRoot} from '../watcher.js'
+import { addRoot, getWorkspace, removeRoot, updateRoot } from '../workspace.js'
+import { events, unwatchRoot, watchRoot } from '../watcher.js'
 
 /**
  * 注册工作目录相关接口。
@@ -15,7 +15,7 @@ export function registerWorkspaceRoutes(app) {
         try {
             res.json(await getWorkspace())
         } catch (e) {
-            res.status(500).json({error: e.message})
+            res.status(500).json({ error: e.message })
         }
     })
 
@@ -27,7 +27,7 @@ export function registerWorkspaceRoutes(app) {
             events.emit('root-added', root)
             res.json(root)
         } catch (e) {
-            res.status(400).json({error: e.message})
+            res.status(400).json({ error: e.message })
         }
     })
 
@@ -36,7 +36,7 @@ export function registerWorkspaceRoutes(app) {
         try {
             res.json(await updateRoot(req.params.id, req.body))
         } catch (e) {
-            res.status(400).json({error: e.message})
+            res.status(400).json({ error: e.message })
         }
     })
 
@@ -45,10 +45,10 @@ export function registerWorkspaceRoutes(app) {
         try {
             await removeRoot(req.params.id)
             unwatchRoot(req.params.id)
-            events.emit('root-removed', {id: req.params.id})
-            res.json({ok: true})
+            events.emit('root-removed', { id: req.params.id })
+            res.json({ ok: true })
         } catch (e) {
-            res.status(400).json({error: e.message})
+            res.status(400).json({ error: e.message })
         }
     })
 }

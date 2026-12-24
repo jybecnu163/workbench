@@ -5,7 +5,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import crypto from 'crypto'
-import {atomicWriteFile} from './atomic-write.js'
+import { atomicWriteFile } from './atomic-write.js'
 
 const DATA_DIR = path.resolve(process.cwd(), 'data')
 const CONFIG_FILE = path.join(DATA_DIR, 'workspace.json')
@@ -15,7 +15,7 @@ let state = null
 
 /** 确保数据目录存在 */
 async function ensureDataDir() {
-    await fs.mkdir(DATA_DIR, {recursive: true})
+    await fs.mkdir(DATA_DIR, { recursive: true })
 }
 
 /** 读取配置文件；文件不存在或解析失败时初始化默认工作区 */
@@ -30,7 +30,7 @@ async function load() {
             workspaceId: 'default',
             name: 'My Workbench',
             roots: [],
-            activeRootId: null
+            activeRootId: null,
         }
     }
     return state
@@ -55,13 +55,13 @@ export async function getWorkspace() {
  * @param {{path: string, name?: string, readOnly?: boolean, includeInAI?: boolean}} input
  * @returns {Promise<Object>} 新建的工作目录
  */
-export async function addRoot({path: rootPath, name, readOnly = false, includeInAI = true}) {
+export async function addRoot({ path: rootPath, name, readOnly = false, includeInAI = true }) {
     await load()
     if (!rootPath) throw new Error('path is required')
     const normalized = path.resolve(rootPath)
     const stat = await fs.stat(normalized)
     if (!stat.isDirectory()) throw new Error('Not a directory')
-    if (state.roots.some((r) => r.path === normalized)) {
+    if (state.roots.some(r => r.path === normalized)) {
         throw new Error('Directory already added')
     }
     const root = {
@@ -70,7 +70,7 @@ export async function addRoot({path: rootPath, name, readOnly = false, includeIn
         path: normalized,
         readOnly,
         includeInAI,
-        ignore: ['node_modules', '.git', 'dist', '.next', 'build', '.DS_Store']
+        ignore: ['node_modules', '.git', 'dist', '.next', 'build', '.DS_Store'],
     }
     state.roots.push(root)
     if (!state.activeRootId) state.activeRootId = root.id
@@ -85,7 +85,7 @@ export async function addRoot({path: rootPath, name, readOnly = false, includeIn
  */
 export async function updateRoot(id, patch) {
     await load()
-    const root = state.roots.find((r) => r.id === id)
+    const root = state.roots.find(r => r.id === id)
     if (!root) throw new Error('Root not found')
     Object.assign(root, patch)
     await save()
@@ -98,7 +98,7 @@ export async function updateRoot(id, patch) {
  */
 export async function removeRoot(id) {
     await load()
-    state.roots = state.roots.filter((r) => r.id !== id)
+    state.roots = state.roots.filter(r => r.id !== id)
     if (state.activeRootId === id) {
         state.activeRootId = state.roots[0]?.id || null
     }
@@ -111,5 +111,5 @@ export async function removeRoot(id) {
  */
 export async function getRoot(id) {
     await load()
-    return state.roots.find((r) => r.id === id)
+    return state.roots.find(r => r.id === id)
 }

@@ -13,34 +13,29 @@ export const useWorkspaceStore = create((set, get) => ({
   },
   async addRoot(payload) {
     const root = await apiPost('/workspace/roots', payload)
-    set((s) => ({
+    set(s => ({
       roots: [...s.roots, root],
-      activeRootId: s.activeRootId || root.id
+      activeRootId: s.activeRootId || root.id,
     }))
     return root
   },
   async updateRoot(id, patch) {
     const root = await apiPatch('/workspace/roots/' + id, patch)
-    set((s) => ({
-      roots: s.roots.map((r) => (r.id === id ? root : r))
+    set(s => ({
+      roots: s.roots.map(r => (r.id === id ? root : r)),
     }))
   },
   async removeRoot(id) {
     await apiDelete('/workspace/roots/' + id)
-    set((s) => ({
-      roots: s.roots.filter((r) => r.id !== id),
-      activeRootId:
-        s.activeRootId === id
-          ? s.roots.find((r) => r.id !== id)?.id || null
-          : s.activeRootId
+    set(s => ({
+      roots: s.roots.filter(r => r.id !== id),
+      activeRootId: s.activeRootId === id ? s.roots.find(r => r.id !== id)?.id || null : s.activeRootId,
     }))
   },
   async loadDir(rootId, relPath) {
     const key = rootId + ':' + relPath
-    const items = await apiGet(
-      '/fs/tree?rootId=' + rootId + '&path=' + encodeURIComponent(relPath)
-    )
-    set((s) => ({ treeCache: { ...s.treeCache, [key]: items } }))
+    const items = await apiGet('/fs/tree?rootId=' + rootId + '&path=' + encodeURIComponent(relPath))
+    set(s => ({ treeCache: { ...s.treeCache, [key]: items } }))
     return items
   },
   getDir(rootId, relPath) {
@@ -48,7 +43,7 @@ export const useWorkspaceStore = create((set, get) => ({
   },
   /** 使某个目录及其子目录的缓存失效，并递增版本号触发重新加载 */
   invalidateTree(rootId, relPath = '') {
-    set((s) => {
+    set(s => {
       const prefix = rootId + ':'
       const cache = {}
       for (const [k, v] of Object.entries(s.treeCache)) {
@@ -62,5 +57,5 @@ export const useWorkspaceStore = create((set, get) => ({
       }
       return { treeCache: cache, treeVersion: s.treeVersion + 1 }
     })
-  }
+  },
 }))

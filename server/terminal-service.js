@@ -2,8 +2,8 @@
  * 系统终端打开服务。
  * 使用 spawn 传参而非 shell 字符串拼接，避免路径中的特殊字符引发命令注入。
  */
-import {spawn} from 'child_process'
-import {resolveFilePath} from './fs/files.js'
+import { spawn } from 'child_process'
+import { resolveFilePath } from './fs/files.js'
 
 /**
  * 根据当前平台构造候选终端启动命令（按优先级排列）。
@@ -14,20 +14,20 @@ function buildCandidates(full) {
     if (process.platform === 'win32') {
         return [
             // Windows Terminal 可直接指定工作目录
-            {cmd: 'wt.exe', args: ['-d', full]},
+            { cmd: 'wt.exe', args: ['-d', full] },
             // 回退到 cmd：start 的 /D 用于设置新窗口起始目录
-            {cmd: 'cmd.exe', args: ['/c', 'start', '', '/d', full, 'cmd.exe']}
+            { cmd: 'cmd.exe', args: ['/c', 'start', '', '/d', full, 'cmd.exe'] },
         ]
     }
     if (process.platform === 'darwin') {
-        return [{cmd: 'open', args: ['-a', 'Terminal', full]}]
+        return [{ cmd: 'open', args: ['-a', 'Terminal', full] }]
     }
     return [
-        {cmd: 'gnome-terminal', args: ['--working-directory=' + full]},
-        {cmd: 'xfce4-terminal', args: ['--working-directory=' + full]},
-        {cmd: 'konsole', args: ['--workdir', full]},
+        { cmd: 'gnome-terminal', args: ['--working-directory=' + full] },
+        { cmd: 'xfce4-terminal', args: ['--working-directory=' + full] },
+        { cmd: 'konsole', args: ['--workdir', full] },
         // xterm 通过 bash -c 切换目录，路径作为 $1 传参，不参与命令解析
-        {cmd: 'xterm', args: ['-e', 'bash', '-c', 'cd -- "$1" && exec bash', '_', full]}
+        { cmd: 'xterm', args: ['-e', 'bash', '-c', 'cd -- "$1" && exec bash', '_', full] },
     ]
 }
 
@@ -41,12 +41,12 @@ export async function openTerminal(rootId, relPath = '') {
     const full = await resolveFilePath(rootId, relPath)
     const errors = []
 
-    for (const {cmd, args} of buildCandidates(full)) {
+    for (const { cmd, args } of buildCandidates(full)) {
         try {
             const child = spawn(cmd, args, {
                 detached: true,
                 stdio: 'ignore',
-                windowsHide: false
+                windowsHide: false,
             })
             await new Promise((resolve, reject) => {
                 child.once('spawn', resolve)

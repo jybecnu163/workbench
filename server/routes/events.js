@@ -2,8 +2,8 @@
  * SSE 事件路由。
  * 把工作目录的文件变化、新增、删除事件推送给前端，前端据此刷新状态。
  */
-import {events} from '../watcher.js'
-import {registerCleanup} from '../shutdown.js'
+import { events } from '../watcher.js'
+import { registerCleanup } from '../shutdown.js'
 
 /** 活跃的 SSE 响应集合，退出时统一关闭 */
 const clients = new Set()
@@ -11,8 +11,7 @@ registerCleanup(() => {
     for (const res of clients) {
         try {
             res.end()
-        } catch {
-        }
+        } catch {}
     }
     clients.clear()
 })
@@ -29,12 +28,9 @@ export function registerEventRoutes(app) {
         if (res.flushHeaders) res.flushHeaders()
 
         // 每个事件对应一个 SSE event 名，前端按名字分别监听
-        const onFileChange = (data) =>
-            res.write('event: file-change\ndata: ' + JSON.stringify(data) + '\n\n')
-        const onRootAdded = (data) =>
-            res.write('event: root-added\ndata: ' + JSON.stringify(data) + '\n\n')
-        const onRootRemoved = (data) =>
-            res.write('event: root-removed\ndata: ' + JSON.stringify(data) + '\n\n')
+        const onFileChange = data => res.write('event: file-change\ndata: ' + JSON.stringify(data) + '\n\n')
+        const onRootAdded = data => res.write('event: root-added\ndata: ' + JSON.stringify(data) + '\n\n')
+        const onRootRemoved = data => res.write('event: root-removed\ndata: ' + JSON.stringify(data) + '\n\n')
 
         events.on('file-change', onFileChange)
         events.on('root-added', onRootAdded)

@@ -1,12 +1,13 @@
+// @ts-check
 /**
  * 文件读写服务。
  * 所有操作都先通过 path-guard 校验，再执行实际文件访问。
  */
 import fs from 'fs/promises'
 import path from 'path'
-import {resolveSafe} from '../path-guard.js'
-import {getRoot} from '../workspace.js'
-import {atomicWriteFile} from '../atomic-write.js'
+import { resolveSafe } from '../path-guard.js'
+import { getRoot } from '../workspace.js'
+import { atomicWriteFile } from '../atomic-write.js'
 
 /** 保存时检测到磁盘内容已被外部修改 */
 export class FileConflictError extends Error {
@@ -43,7 +44,7 @@ export async function listDir(rootId, relPath = '') {
     const dir = await resolveSafe(root.path, relPath)
 
     // 读取目录内容，并获取文件和文件夹信息
-    const entries = await fs.readdir(dir, {withFileTypes: true})
+    const entries = await fs.readdir(dir, { withFileTypes: true })
     const items = []
     for (const e of entries) {
         if (root.ignore && root.ignore.includes(e.name)) continue
@@ -55,15 +56,14 @@ export async function listDir(rootId, relPath = '') {
             try {
                 // 获取文件大小，如果文件不存在则忽略错误
                 size = (await fs.stat(full)).size
-            } catch {
-            }
+            } catch {}
         }
 
         // 将文件或文件夹信息添加到结果数组中
         items.push({
             name: e.name,
             type: e.isDirectory() ? 'dir' : 'file',
-            size
+            size,
         })
     }
 
@@ -117,7 +117,7 @@ export async function readFileSlice(rootId, relPath, offset = 0, limit = 4000) {
         offset: start,
         nextOffset: end,
         total: content.length,
-        hasMore: end < content.length
+        hasMore: end < content.length,
     }
 }
 
@@ -141,7 +141,7 @@ export async function writeFile(rootId, relPath, content, expectedContent) {
     const file = await resolveSafe(root.path, relPath)
 
     // 创建文件所在目录（如果不存在）
-    await fs.mkdir(path.dirname(file), {recursive: true})
+    await fs.mkdir(path.dirname(file), { recursive: true })
 
     // 保存冲突检测：若磁盘内容已与客户端预期不一致，拒绝覆盖并返回磁盘内容
     if (expectedContent !== undefined) {
@@ -199,7 +199,7 @@ export async function createDir(rootId, relPath) {
     // 校验父目录真实路径，避免经由符号链接逃逸到根目录之外
     const parent = await resolveSafe(root.path, path.dirname(relPath))
     const dir = path.join(parent, path.basename(relPath))
-    await fs.mkdir(dir, {recursive: true})
+    await fs.mkdir(dir, { recursive: true })
     return true
 }
 
@@ -225,7 +225,7 @@ export async function renamePath(rootId, relPath, newRelPath) {
     if (dst.startsWith(src + path.sep)) {
         throw new Error('Cannot move a directory into itself')
     }
-    await fs.mkdir(parent, {recursive: true})
+    await fs.mkdir(parent, { recursive: true })
     await fs.rename(src, dst)
     return true
 }
@@ -246,6 +246,6 @@ export async function deletePath(rootId, relPath) {
     const rootReal = await fs.realpath(root.path)
     if (target === rootReal) throw new Error('Cannot delete root directory')
 
-    await fs.rm(target, {recursive: true, force: true})
+    await fs.rm(target, { recursive: true, force: true })
     return true
 }

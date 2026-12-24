@@ -59,12 +59,7 @@ describe('AI 破坏性操作确认提案', () => {
     await fs.writeFile(path.join(root, 'big.txt'), big)
     const { getWorkspace } = await import('../server/workspace.js')
     const roots = (await getWorkspace()).roots
-    const res = await executeTool(
-      'write_file',
-      { rootId: roots[0].id, path: 'big.txt', content: 'short' },
-      roots,
-      {}
-    )
+    const res = await executeTool('write_file', { rootId: roots[0].id, path: 'big.txt', content: 'short' }, roots, {})
     assert.equal(res.pendingProposal, true)
     assert.equal(await fs.readFile(path.join(root, 'big.txt'), 'utf-8'), big)
     assert.equal(discardProposal(res.proposal.id), true)

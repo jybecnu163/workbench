@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 
 const store = new Map()
 globalThis.localStorage = {
-  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  getItem: k => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k),
-  clear: () => store.clear()
+  removeItem: k => store.delete(k),
+  clear: () => store.clear(),
 }
 globalThis.sessionStorage = globalThis.localStorage
 
@@ -42,9 +42,9 @@ function makeSseStream(chunks) {
         read: async () => {
           if (i >= chunks.length) return { done: true }
           return { done: false, value: encoder.encode(chunks[i++]) }
-        }
-      })
-    }
+        },
+      }),
+    },
   }
 }
 
@@ -56,10 +56,13 @@ describe('SSE 重连与 streamChat 中断提示', () => {
   it('EventSource 首次 onopen 不触发 onReconnect，重连时触发', () => {
     let reconnects = 0
     let opens = 0
-    const es = subscribeEvents({}, {
-      onOpen: () => opens++,
-      onReconnect: () => reconnects++
-    })
+    const es = subscribeEvents(
+      {},
+      {
+        onOpen: () => opens++,
+        onReconnect: () => reconnects++,
+      }
+    )
     es.emitOpen()
     assert.equal(opens, 1)
     assert.equal(reconnects, 0)
@@ -70,14 +73,16 @@ describe('SSE 重连与 streamChat 中断提示', () => {
   })
 
   it('正常收到 done 不报中断', async () => {
-    globalThis.fetch = async () =>
-      makeSseStream(['event: token\ndata: {"text":"hi"}\n\n', 'event: done\ndata: {}\n\n'])
+    globalThis.fetch = async () => makeSseStream(['event: token\ndata: {"text":"hi"}\n\n', 'event: done\ndata: {}\n\n'])
     const errors = []
     let done = false
-    await streamChat({ messages: [] }, {
-      onDone: () => (done = true),
-      onError: (e) => errors.push(e.message)
-    })
+    await streamChat(
+      { messages: [] },
+      {
+        onDone: () => (done = true),
+        onError: e => errors.push(e.message),
+      }
+    )
     assert.equal(done, true)
     assert.equal(errors.length, 0)
   })
@@ -85,9 +90,12 @@ describe('SSE 重连与 streamChat 中断提示', () => {
   it('流在 done 前结束触发“生成中断，可重试”', async () => {
     globalThis.fetch = async () => makeSseStream(['event: token\ndata: {"text":"partial"}\n\n'])
     const errors = []
-    await streamChat({ messages: [] }, {
-      onError: (e) => errors.push(e.message)
-    })
+    await streamChat(
+      { messages: [] },
+      {
+        onError: e => errors.push(e.message),
+      }
+    )
     assert.deepEqual(errors, ['生成中断，可重试'])
   })
 
@@ -98,14 +106,17 @@ describe('SSE 重连与 streamChat 中断提示', () => {
         getReader: () => ({
           read: async () => {
             throw new Error('network dropped')
-          }
-        })
-      }
+          },
+        }),
+      },
     })
     const errors = []
-    await streamChat({ messages: [] }, {
-      onError: (e) => errors.push(e.message)
-    })
+    await streamChat(
+      { messages: [] },
+      {
+        onError: e => errors.push(e.message),
+      }
+    )
     assert.deepEqual(errors, ['生成中断，可重试'])
   })
 })

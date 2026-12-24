@@ -28,6 +28,6 @@ export function pageItems(items, visibleCount = FILE_TREE_PAGE_SIZE) {
   const limit = Math.max(1, Number(visibleCount) || FILE_TREE_PAGE_SIZE)
   return {
     shown: list.slice(0, limit),
-    remaining: Math.max(0, list.length - limit)
+    remaining: Math.max(0, list.length - limit),
   }
 }

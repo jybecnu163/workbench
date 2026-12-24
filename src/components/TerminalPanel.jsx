@@ -57,8 +57,7 @@ export default function TerminalPanel({ collapsed, onToggle }) {
     if (!container) return
 
     const term = new Terminal({
-      fontFamily:
-        "'Cascadia Mono', 'Sarasa Mono SC', 'Microsoft YaHei', Consolas, monospace",
+      fontFamily: "'Cascadia Mono', 'Sarasa Mono SC', 'Microsoft YaHei', Consolas, monospace",
       fontSize: 13,
       lineHeight: 1.25,
       cursorBlink: true,
@@ -84,8 +83,8 @@ export default function TerminalPanel({ collapsed, onToggle }) {
         brightBlue: '#7eb0ff',
         brightMagenta: '#dfa6db',
         brightCyan: '#8ad9ff',
-        brightWhite: '#ffffff'
-      }
+        brightWhite: '#ffffff',
+      },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -95,8 +94,7 @@ export default function TerminalPanel({ collapsed, onToggle }) {
       const webgl = new WebglAddon()
       webgl.onContextLoss(() => webgl.dispose())
       term.loadAddon(webgl)
-    } catch {
-    }
+    } catch {}
     term.open(container)
     termRef.current = term
     fitRef.current = fit
@@ -117,13 +115,11 @@ export default function TerminalPanel({ collapsed, onToggle }) {
 
     const sendResize = () => {
       if (ws.readyState !== WebSocket.OPEN) return
-      ws.send(
-        JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })
-      )
+      ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
     }
     sendResizeRef.current = sendResize
 
-    const dataDisposable = term.onData((data) => {
+    const dataDisposable = term.onData(data => {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'input', data }))
       }
@@ -133,7 +129,7 @@ export default function TerminalPanel({ collapsed, onToggle }) {
     ws.onopen = () => setStatus('ready')
     ws.onclose = () => setStatus('closed')
     ws.onerror = () => setStatus('error')
-    ws.onmessage = (event) => {
+    ws.onmessage = event => {
       let msg
       try {
         msg = JSON.parse(event.data)
@@ -166,15 +162,13 @@ export default function TerminalPanel({ collapsed, onToggle }) {
       try {
         fit.fit()
         sendResize()
-      } catch {
-      }
+      } catch {}
     })
     observer.observe(container)
     if (!collapsed && container.clientWidth && container.clientHeight) {
       try {
         fit.fit()
-      } catch {
-      }
+      } catch {}
     }
 
     return () => {
@@ -195,8 +189,7 @@ export default function TerminalPanel({ collapsed, onToggle }) {
       try {
         fitRef.current.fit()
         sendResizeRef.current && sendResizeRef.current()
-      } catch {
-      }
+      } catch {}
     })
     return () => cancelAnimationFrame(id)
   }, [collapsed])
@@ -216,7 +209,7 @@ export default function TerminalPanel({ collapsed, onToggle }) {
           </span>
         )}
         <div className="terminal-actions">
-          <button onClick={() => setRestartKey((k) => k + 1)} title="重启终端会话">
+          <button onClick={() => setRestartKey(k => k + 1)} title="重启终端会话">
             重启
           </button>
           <button onClick={() => termRef.current?.clear()} title="清屏">

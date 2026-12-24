@@ -36,11 +36,11 @@ export async function runCleanups() {
  * 安装进程信号处理器，收到信号后执行清理并退出。
  * @param {Function} [exit] 退出函数，默认 process.exit
  */
-export function installShutdownHandlers(exit = (code) => process.exit(code)) {
+export function installShutdownHandlers(exit = code => process.exit(code)) {
     if (installed) return
     installed = true
     let signal = null
-    const onSignal = (sig) => {
+    const onSignal = sig => {
         if (signal) return
         signal = sig
         console.log('[shutdown] received ' + sig + ', cleaning up...')

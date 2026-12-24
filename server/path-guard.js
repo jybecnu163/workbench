@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * 路径安全校验：防止相对路径越界和符号链接逃逸。
  * 所有文件读写操作都必须先经过这里解析。
@@ -18,10 +19,7 @@ export async function resolveSafe(rootPath, relPath) {
     const normalizedTarget = path.normalize(target)
 
     // 第一层校验：路径字符串不能跳出根目录
-    if (
-        !normalizedTarget.startsWith(resolvedRoot + path.sep) &&
-        normalizedTarget !== resolvedRoot
-    ) {
+    if (!normalizedTarget.startsWith(resolvedRoot + path.sep) && normalizedTarget !== resolvedRoot) {
         throw new Error('Path escapes root')
     }
 

@@ -4,12 +4,12 @@
  * 替换操作遵循工作目录只读限制与路径安全校验。
  */
 import fs from 'fs/promises'
-import {createReadStream} from 'fs'
+import { createReadStream } from 'fs'
 import readline from 'readline'
 import path from 'path'
 import fg from 'fast-glob'
-import {getRoot, getWorkspace} from './workspace.js'
-import {resolveSafe} from './path-guard.js'
+import { getRoot, getWorkspace } from './workspace.js'
+import { resolveSafe } from './path-guard.js'
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024
 const MAX_MATCHES = 2000
@@ -29,7 +29,7 @@ function escapeRegExp(str) {
  * @param {boolean} options.regex 是否按正则解析
  * @returns {RegExp|null} 匹配正则，关键词为空或正则非法时返回 null
  */
-export function buildMatcher({query, caseSensitive, wholeWord, regex}) {
+export function buildMatcher({ query, caseSensitive, wholeWord, regex }) {
     if (typeof query !== 'string' || !query) return null
     let source = regex ? query : escapeRegExp(query)
     if (wholeWord) {
@@ -53,9 +53,9 @@ function includePatterns(glob) {
     if (!glob || !glob.trim()) return ['**/*']
     return glob
         .split(',')
-        .map((s) => s.trim())
+        .map(s => s.trim())
         .filter(Boolean)
-        .map((p) => (p.includes('/') || p.includes('*') ? p : '**/' + p))
+        .map(p => (p.includes('/') || p.includes('*') ? p : '**/' + p))
 }
 
 /**
@@ -75,10 +75,7 @@ async function collectFiles(roots, glob, isAborted) {
             break
         }
         // 复用工作目录的 ignore 列表，排除 node_modules/.git/dist 等
-        const ignore = (root.ignore || []).flatMap((name) => [
-            '**/' + name + '/**',
-            name + '/**'
-        ])
+        const ignore = (root.ignore || []).flatMap(name => ['**/' + name + '/**', name + '/**'])
         const entries = await fg(includePatterns(glob), {
             cwd: root.path,
             onlyFiles: true,
@@ -86,7 +83,7 @@ async function collectFiles(roots, glob, isAborted) {
             followSymbolicLinks: false,
             ignore,
             suppressErrors: true,
-            unique: true
+            unique: true,
         })
         for (const rel of entries) {
             if (isAborted && isAborted()) {
@@ -99,12 +96,12 @@ async function collectFiles(roots, glob, isAborted) {
             }
             files.push({
                 root,
-                relPath: rel.split(path.sep).join('/')
+                relPath: rel.split(path.sep).join('/'),
             })
         }
         if (truncated || aborted) break
     }
-    return {files, truncated, aborted}
+    return { files, truncated, aborted }
 }
 
 /**
@@ -130,10 +127,10 @@ async function matchesInFile(full, matcher, remaining, isAborted) {
     const stat = await fs.stat(full)
     if (stat.size > MAX_FILE_SIZE) return []
     const matches = []
-    const stream = createReadStream(full, {encoding: 'utf-8'})
+    const stream = createReadStream(full, { encoding: 'utf-8' })
     const rl = readline.createInterface({
         input: stream,
-        crlfDelay: Infinity
+        crlfDelay: Infinity,
     })
     let lineNo = 0
     try {
@@ -149,7 +146,7 @@ async function matchesInFile(full, matcher, remaining, isAborted) {
                     line: lineNo,
                     column: m.index,
                     endColumn: m.index + m[0].length,
-                    text
+                    text,
                 })
                 if (m[0].length === 0) matcher.lastIndex++
                 if (matches.length >= remaining) break
@@ -173,23 +170,32 @@ export async function searchFiles(params, isAborted) {
     const matcher = buildMatcher(params)
     if (!matcher) {
         return {
-            files: [], totalMatches: 0, truncated: false,
-            filesSearched: 0, candidatesTruncated: false, aborted: false
+            files: [],
+            totalMatches: 0,
+            truncated: false,
+            filesSearched: 0,
+            candidatesTruncated: false,
+            aborted: false,
         }
     }
     const workspace = await getWorkspace()
-    const roots = Array.isArray(params.roots) && params.roots.length
-        ? workspace.roots.filter((r) => params.roots.includes(r.id))
-        : workspace.roots
+    const roots =
+        Array.isArray(params.roots) && params.roots.length
+            ? workspace.roots.filter(r => params.roots.includes(r.id))
+            : workspace.roots
     const {
         files: candidates,
         truncated: candidatesTruncated,
-        aborted: collectAborted
+        aborted: collectAborted,
     } = await collectFiles(roots, params.glob, isAborted)
     if (collectAborted) {
         return {
-            files: [], totalMatches: 0, truncated: true,
-            filesSearched: 0, candidatesTruncated, aborted: true
+            files: [],
+            totalMatches: 0,
+            truncated: true,
+            filesSearched: 0,
+            candidatesTruncated,
+            aborted: true,
         }
     }
 
@@ -197,11 +203,15 @@ export async function searchFiles(params, isAborted) {
     let totalMatches = 0
     let scanned = 0
     let truncated = candidatesTruncated
-    for (const {root, relPath} of candidates) {
+    for (const { root, relPath } of candidates) {
         if (isAborted && isAborted()) {
             return {
-                files, totalMatches, truncated: true,
-                filesSearched: scanned, candidatesTruncated, aborted: true
+                files,
+                totalMatches,
+                truncated: true,
+                filesSearched: scanned,
+                candidatesTruncated,
+                aborted: true,
             }
         }
         if (totalMatches >= MAX_MATCHES) {
@@ -226,21 +236,29 @@ export async function searchFiles(params, isAborted) {
                 rootId: root.id,
                 rootName: root.name,
                 path: relPath,
-                matches
+                matches,
             })
             totalMatches += matches.length
             if (totalMatches >= MAX_MATCHES) truncated = true
         }
         if (isAborted && isAborted()) {
             return {
-                files, totalMatches, truncated: true,
-                filesSearched: scanned, candidatesTruncated, aborted: true
+                files,
+                totalMatches,
+                truncated: true,
+                filesSearched: scanned,
+                candidatesTruncated,
+                aborted: true,
             }
         }
     }
     return {
-        files, totalMatches, truncated,
-        filesSearched: scanned, candidatesTruncated, aborted: false
+        files,
+        totalMatches,
+        truncated,
+        filesSearched: scanned,
+        candidatesTruncated,
+        aborted: false,
     }
 }
 
@@ -249,7 +267,7 @@ export async function searchFiles(params, isAborted) {
  * @param {Object} params 含 rootId、path、line、column 与替换选项
  */
 export async function replaceOne(params) {
-    const {rootId, path: relPath, line, column, replacement = ''} = params
+    const { rootId, path: relPath, line, column, replacement = '' } = params
     const root = await getRoot(rootId)
     if (!root) throw new Error('Root not found')
     if (root.readOnly) throw new Error('Root is read-only')
@@ -284,7 +302,7 @@ export async function replaceOne(params) {
     const replacedText = found[0].replace(single, replacement)
     lines[idx] = target.slice(0, col) + replacedText + target.slice(col + found[0].length)
     await fs.writeFile(full, lines.join(eol), 'utf-8')
-    return {ok: true, replaced: 1}
+    return { ok: true, replaced: 1 }
 }
 
 /**
@@ -295,15 +313,16 @@ export async function replaceAll(params) {
     const matcher = buildMatcher(params)
     if (!matcher) throw new Error('Invalid search query')
     const workspace = await getWorkspace()
-    const roots = Array.isArray(params.roots) && params.roots.length
-        ? workspace.roots.filter((r) => params.roots.includes(r.id))
-        : workspace.roots
+    const roots =
+        Array.isArray(params.roots) && params.roots.length
+            ? workspace.roots.filter(r => params.roots.includes(r.id))
+            : workspace.roots
     const { files: candidates } = await collectFiles(roots, params.glob)
     const replacement = params.replacement == null ? '' : String(params.replacement)
     let filesChanged = 0
     let replacements = 0
 
-    for (const {root, relPath} of candidates) {
+    for (const { root, relPath } of candidates) {
         if (root.readOnly) continue
         let full
         try {
@@ -327,5 +346,5 @@ export async function replaceAll(params) {
         filesChanged++
         replacements += count
     }
-    return {ok: true, filesChanged, replacements}
+    return { ok: true, filesChanged, replacements }
 }

@@ -1,17 +1,19 @@
+// @ts-check
 /**
  * AI 工具定义与执行。
  * 模型通过 Ollama 原生 tool_calls 或文本 JSON 调用这些工具，
  * 所有文件操作最终都受工作目录授权与只读限制约束。
  */
-import {
-    deleteFile,
-    listDir,
-    readFile,
-    readFileSlice,
-    writeFile
-} from '../fs-service.js'
-import {buildDiff, createProposal} from './proposals.js'
-import {markAiWrite} from './write-source.js'
+
+/**
+ * @typedef {{id: string, path: string, readOnly?: boolean, includeInAI?: boolean}} AuthRoot
+ * @typedef {Record<string, any>} ToolArgs
+ * @typedef {{rootId: string, path: string, name?: string}} AttachedFile
+ * @typedef {{attachedFiles?: AttachedFile[]}} ToolContext
+ */
+import { deleteFile, listDir, readFile, readFileSlice, writeFile } from '../fs-service.js'
+import { buildDiff, createProposal } from './proposals.js'
+import { markAiWrite } from './write-source.js'
 
 /** 暴露给 Ollama 的函数签名（JSON Schema 描述） */
 export const TOOLS = [
@@ -23,45 +25,47 @@ export const TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    rootId: {type: 'string', description: '工作目录 ID，来自上下文中的 roots'},
-                    path: {type: 'string', description: '相对工作目录的路径，空字符串表示根目录'}
+                    rootId: { type: 'string', description: '工作目录 ID，来自上下文中的 roots' },
+                    path: { type: 'string', description: '相对工作目录的路径，空字符串表示根目录' },
                 },
-                required: ['rootId']
-            }
-        }
+                required: ['rootId'],
+            },
+        },
     },
     {
         type: 'function',
         function: {
             name: 'read_file',
-            description: '分段读取授权工作目录中的文本文件。大文件请使用 offset/limit 多次读取，返回 nextOffset 和 hasMore。',
+            description:
+                '分段读取授权工作目录中的文本文件。大文件请使用 offset/limit 多次读取，返回 nextOffset 和 hasMore。',
             parameters: {
                 type: 'object',
                 properties: {
-                    rootId: {type: 'string', description: '工作目录 ID'},
-                    path: {type: 'string', description: '相对工作目录的文件路径'},
-                    offset: {type: 'number', description: '起始字符偏移，默认 0'},
-                    limit: {type: 'number', description: '本次读取字符数，默认 4000，最大 12000'}
+                    rootId: { type: 'string', description: '工作目录 ID' },
+                    path: { type: 'string', description: '相对工作目录的文件路径' },
+                    offset: { type: 'number', description: '起始字符偏移，默认 0' },
+                    limit: { type: 'number', description: '本次读取字符数，默认 4000，最大 12000' },
                 },
-                required: ['rootId', 'path']
-            }
-        }
+                required: ['rootId', 'path'],
+            },
+        },
     },
     {
         type: 'function',
         function: {
             name: 'write_file',
-            description: '在授权工作目录中创建或覆盖文本文件；父目录不存在时会自动创建。修改代码时必须调用此工具写入完整内容，而不是只在对话中给出示例。',
+            description:
+                '在授权工作目录中创建或覆盖文本文件；父目录不存在时会自动创建。修改代码时必须调用此工具写入完整内容，而不是只在对话中给出示例。',
             parameters: {
                 type: 'object',
                 properties: {
-                    rootId: {type: 'string', description: '工作目录 ID'},
-                    path: {type: 'string', description: '相对工作目录的文件路径'},
-                    content: {type: 'string', description: '要写入的完整文本内容'}
+                    rootId: { type: 'string', description: '工作目录 ID' },
+                    path: { type: 'string', description: '相对工作目录的文件路径' },
+                    content: { type: 'string', description: '要写入的完整文本内容' },
                 },
-                required: ['rootId', 'path', 'content']
-            }
-        }
+                required: ['rootId', 'path', 'content'],
+            },
+        },
     },
     {
         type: 'function',
@@ -71,14 +75,14 @@ export const TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    rootId: {type: 'string', description: '工作目录 ID'},
-                    path: {type: 'string', description: '相对工作目录的文件路径'},
-                    find: {type: 'string', description: '要替换的原始文本片段，必须唯一'},
-                    replace: {type: 'string', description: '替换后的新文本'}
+                    rootId: { type: 'string', description: '工作目录 ID' },
+                    path: { type: 'string', description: '相对工作目录的文件路径' },
+                    find: { type: 'string', description: '要替换的原始文本片段，必须唯一' },
+                    replace: { type: 'string', description: '替换后的新文本' },
                 },
-                required: ['rootId', 'path', 'find', 'replace']
-            }
-        }
+                required: ['rootId', 'path', 'find', 'replace'],
+            },
+        },
     },
     {
         type: 'function',
@@ -88,19 +92,19 @@ export const TOOLS = [
             parameters: {
                 type: 'object',
                 properties: {
-                    rootId: {type: 'string', description: '工作目录 ID'},
-                    path: {type: 'string', description: '相对工作目录的文件路径'}
+                    rootId: { type: 'string', description: '工作目录 ID' },
+                    path: { type: 'string', description: '相对工作目录的文件路径' },
                 },
-                required: ['rootId', 'path']
-            }
-        }
-    }
+                required: ['rootId', 'path'],
+            },
+        },
+    },
 ]
 
 /**
  * 生成工具调用在聊天界面显示的简短说明。
  * @param {string} name 工具名
- * @param {Object} args 工具参数
+ * @param {ToolArgs} args 工具参数
  * @returns {string} 中文摘要
  */
 export function actionLabel(name, args) {
@@ -118,21 +122,18 @@ export function actionLabel(name, args) {
  * 模型省略 rootId 或只传文件名时，根据附件文件推断，
  * 避免 AI 因漏传参数而操作失败。
  * @param {Object} args 模型传入的参数
- * @param {Array} roots 已授权的工作目录
- * @param {Array} attachedFiles 当前对话附加的文件
+ * @param {AuthRoot[]} roots 已授权的工作目录
+ * @param {AttachedFile[]} attachedFiles 当前对话附加的文件
  */
 export function resolveTarget(args, roots, attachedFiles) {
     let rootId = args.rootId
     let relPath = typeof args.path === 'string' ? args.path : ''
     const base = relPath.split(/[\\/]/).pop()
     const files = attachedFiles || []
-    const matches = (f) =>
-        f.path === relPath ||
-        f.name === relPath ||
-        f.name === base ||
-        (relPath && f.path.endsWith('/' + relPath))
+    const matches = f =>
+        f.path === relPath || f.name === relPath || f.name === base || (relPath && f.path.endsWith('/' + relPath))
 
-    if (!rootId || !roots.some((r) => r.id === rootId)) {
+    if (!rootId || !roots.some(r => r.id === rootId)) {
         const match = files.find(matches) || (files.length === 1 ? files[0] : null)
         if (match) {
             rootId = match.rootId
@@ -143,51 +144,42 @@ export function resolveTarget(args, roots, attachedFiles) {
             rootId = roots[0].id
         }
     } else {
-        const match = files.find((f) => f.rootId === rootId && matches(f))
+        const match = files.find(f => f.rootId === rootId && matches(f))
         if (match && (!relPath || relPath === match.name || relPath === base)) {
             relPath = match.path
         }
     }
-    return {rootId, relPath}
+    return { rootId, relPath }
 }
 
 /**
  * 直接执行工具（不做确认拦截），供提案批准流程调用。
  * @param {string} name 工具名
- * @param {Object} args 工具参数
- * @param {Array} roots 已授权工作目录
- * @param {Object} context 对话上下文
+ * @param {ToolArgs} args 工具参数
+ * @param {AuthRoot[]} roots 已授权工作目录
+ * @param {ToolContext} context 对话上下文
  */
 export async function applyToolDirect(name, args, roots, context) {
-    const {rootId, relPath} = resolveTarget(
-        args,
-        roots,
-        context?.attachedFiles
-    )
-    const root = roots.find((r) => r.id === rootId)
-    if (!root) return {ok: false, error: '未授权的工作目录或缺少 rootId'}
+    const { rootId, relPath } = resolveTarget(args, roots, context?.attachedFiles)
+    const root = roots.find(r => r.id === rootId)
+    if (!root) return { ok: false, error: '未授权的工作目录或缺少 rootId' }
     try {
         if (name === 'list_dir') {
             return {
                 ok: true,
                 rootId: root.id,
                 path: relPath,
-                entries: await listDir(root.id, relPath)
+                entries: await listDir(root.id, relPath),
             }
         }
         if (name === 'read_file') {
             if (!relPath) throw new Error('缺少 path')
-            const slice = await readFileSlice(
-                root.id,
-                relPath,
-                args.offset,
-                args.limit
-            )
+            const slice = await readFileSlice(root.id, relPath, args.offset, args.limit)
             return {
                 ok: true,
                 rootId: root.id,
                 path: relPath,
-                ...slice
+                ...slice,
             }
         }
         if (name === 'patch_file') {
@@ -209,7 +201,7 @@ export async function applyToolDirect(name, args, roots, context) {
                 content.slice(0, first) + args.replace + content.slice(first + args.find.length)
             )
             markAiWrite(root.id, relPath)
-            return {ok: true, rootId: root.id, path: relPath, patched: true}
+            return { ok: true, rootId: root.id, path: relPath, patched: true }
         }
         if (name === 'write_file' || name === 'delete_file') {
             if (root.readOnly) throw new Error('该工作目录为只读')
@@ -219,8 +211,7 @@ export async function applyToolDirect(name, args, roots, context) {
                 let current = ''
                 try {
                     current = await readFile(root.id, relPath)
-                } catch {
-                }
+                } catch {}
                 // 新内容远小于原文件时拒绝，避免模型把整个文件改成一行注释
                 if (current.length > 200 && args.content.length < current.length * 0.3) {
                     throw new Error('新内容远小于原文件，疑似误删；请使用完整内容覆盖或 delete_file 删除')
@@ -230,11 +221,11 @@ export async function applyToolDirect(name, args, roots, context) {
                 await deleteFile(root.id, relPath)
             }
             markAiWrite(root.id, relPath)
-            return {ok: true, rootId: root.id, path: relPath}
+            return { ok: true, rootId: root.id, path: relPath }
         }
-        return {ok: false, rootId: root.id, error: '未知工具: ' + name}
+        return { ok: false, rootId: root.id, error: '未知工具: ' + name }
     } catch (e) {
-        return {ok: false, rootId: root.id, path: relPath, error: e.message}
+        return { ok: false, rootId: root.id, path: relPath, error: e.message }
     }
 }
 
@@ -247,8 +238,7 @@ async function destructiveProposal(name, args, root, relPath) {
     let current = ''
     try {
         current = await readFile(root.id, relPath)
-    } catch {
-    }
+    } catch {}
     if (name === 'delete_file') {
         return createProposal({
             name,
@@ -256,22 +246,18 @@ async function destructiveProposal(name, args, root, relPath) {
             rootId: root.id,
             relPath,
             reason: '删除文件',
-            diff: buildDiff(current, '')
+            diff: buildDiff(current, ''),
         })
     }
     // 大幅覆盖：原文件超过 200 字符且新内容不足 30%，或删除超过一半内容
-    if (
-        typeof args.content === 'string' &&
-        current.length > 200 &&
-        args.content.length < current.length * 0.5
-    ) {
+    if (typeof args.content === 'string' && current.length > 200 && args.content.length < current.length * 0.5) {
         return createProposal({
             name,
             args,
             rootId: root.id,
             relPath,
             reason: '大幅覆盖文件（内容显著减少）',
-            diff: buildDiff(current, args.content)
+            diff: buildDiff(current, args.content),
         })
     }
     return null
@@ -281,20 +267,16 @@ async function destructiveProposal(name, args, root, relPath) {
  * 执行一个工具调用，统一返回 {ok, ...} 结构。
  * 破坏性操作（delete_file / 大幅覆盖）不直接落盘，返回 pendingProposal 交给用户确认。
  * @param {string} name 工具名
- * @param {Object} args 工具参数
- * @param {Array} roots 已授权工作目录
- * @param {Object} context 对话上下文
+ * @param {ToolArgs} args 工具参数
+ * @param {AuthRoot[]} roots 已授权工作目录
+ * @param {ToolContext} context 对话上下文
  */
 export async function executeTool(name, args, roots, context) {
-    const {rootId, relPath} = resolveTarget(
-        args,
-        roots,
-        context?.attachedFiles
-    )
-    const root = roots.find((r) => r.id === rootId)
-    if (!root) return {ok: false, error: '未授权的工作目录或缺少 rootId'}
+    const { rootId, relPath } = resolveTarget(args, roots, context?.attachedFiles)
+    const root = roots.find(r => r.id === rootId)
+    if (!root) return { ok: false, error: '未授权的工作目录或缺少 rootId' }
     if (root.readOnly && (name === 'write_file' || name === 'patch_file' || name === 'delete_file')) {
-        return {ok: false, rootId: root.id, path: relPath, error: '该工作目录为只读'}
+        return { ok: false, rootId: root.id, path: relPath, error: '该工作目录为只读' }
     }
     try {
         if (relPath && (name === 'delete_file' || name === 'write_file')) {
@@ -305,12 +287,12 @@ export async function executeTool(name, args, roots, context) {
                     pendingProposal: true,
                     proposal,
                     rootId: root.id,
-                    path: relPath
+                    path: relPath,
                 }
             }
         }
         return await applyToolDirect(name, args, roots, context)
     } catch (e) {
-        return {ok: false, rootId: root.id, path: relPath, error: e.message}
+        return { ok: false, rootId: root.id, path: relPath, error: e.message }
     }
 }

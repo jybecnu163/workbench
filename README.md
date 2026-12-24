@@ -6,19 +6,19 @@ Node.js 全栈本地工作台：左侧多根目录文件树与全局搜索，中
 
 需要 Node.js 20+，终端面板使用原生模块 `node-pty`（Windows 依赖 ConPTY，macOS/Linux 需要可用的 C++ 编译工具链）。
 
-~~~bash
+```bash
 npm install
 npm run dev
-~~~
+```
 
 打开 http://localhost:5173（Vite 开发服务器将 `/api` 代理到后端，并支持 WebSocket 代理）。
 
 生产模式：
 
-~~~bash
+```bash
 npm run build
 npm start
-~~~
+```
 
 访问 http://127.0.0.1:3001
 
@@ -28,20 +28,20 @@ npm start
 
 AI 对话默认连接本机 Ollama（`http://127.0.0.1:11434`）。先启动服务并拉取模型：
 
-~~~bash
+```bash
 ollama serve
 ollama pull qwen2.5:7b
-~~~
+```
 
 如果 Ollama 不在默认地址，可通过环境变量指定：
 
-~~~bash
+```bash
 # Windows PowerShell
 $env:OLLAMA_HOST="http://127.0.0.1:11434"
 
 # macOS / Linux
 export OLLAMA_HOST=http://127.0.0.1:11434
-~~~
+```
 
 聊天窗口右上角可选择已拉取的模型，选择结果保存在浏览器本地。
 
@@ -59,13 +59,13 @@ AI 可通过工具调用列目录、分段读取、创建/覆盖、局部修改�
 
 ## 快捷键
 
-| 快捷键 | 功能 |
-| --- | --- |
-| Ctrl+S | 保存当前文件 |
+| 快捷键       | 功能               |
+| ------------ | ------------------ |
+| Ctrl+S       | 保存当前文件       |
 | Ctrl+Shift+F | 切换到左侧搜索面板 |
-| Ctrl+B | 切换左侧面板 |
-| Ctrl+Alt+B | 切换右侧面板 |
-| Ctrl+` | 切换底部终端面板 |
+| Ctrl+B       | 切换左侧面板       |
+| Ctrl+Alt+B   | 切换右侧面板       |
+| Ctrl+`       | 切换底部终端面板   |
 
 ## 说明
 
@@ -74,5 +74,16 @@ AI 可通过工具调用列目录、分段读取、创建/覆盖、局部修改�
 终端 WebSocket 仅接受本机回环地址与本地 Origin 连接，与文件 API 共享安全边界；终端以当前用户身份直接启动 shell，不拼接用户命令。
 
 工作区配置保存在 `data/workspace.json`，终端状态（cwd、尺寸）保存在 `data/terminal.json`；前端标签页、对话历史与模型选择保存在浏览器 localStorage。
+
+## 质量检查
+
+```bash
+npm run lint         # ESLint
+npm run format:check # Prettier 格式检查（npm run format 自动格式化）
+npm run typecheck    # // @ts-check 模块 JSDoc 类型检查
+npm test             # node --test 单元测试
+```
+
+GitHub Actions CI 在 push/PR 时依次执行 `lint`、`format:check`、`typecheck`、`test`、`build`。
 
 更详细的模块划分、接口清单与关键流程见 [arch.md](arch.md)。

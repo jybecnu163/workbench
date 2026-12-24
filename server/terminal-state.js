@@ -19,7 +19,7 @@ async function load() {
         const raw = await fs.readFile(STATE_FILE, 'utf-8')
         state = JSON.parse(raw)
     } catch {
-        state = {cwd: '', cols: 80, rows: 24}
+        state = { cwd: '', cols: 80, rows: 24 }
     }
     return state
 }
@@ -29,7 +29,7 @@ async function load() {
  * @returns {Promise<{cwd:string, cols:number, rows:number}>}
  */
 export async function getTerminalState() {
-    return {...(await load())}
+    return { ...(await load()) }
 }
 
 /**
@@ -39,10 +39,10 @@ export async function getTerminalState() {
 export function saveTerminalState(patch) {
     writeQueue = writeQueue.then(async () => {
         const current = await load()
-        state = {...current, ...patch}
-        await fs.mkdir(DATA_DIR, {recursive: true})
+        state = { ...current, ...patch }
+        await fs.mkdir(DATA_DIR, { recursive: true })
         await fs.writeFile(STATE_FILE, JSON.stringify(state, null, 2))
-        return {...state}
+        return { ...state }
     })
     return writeQueue
 }

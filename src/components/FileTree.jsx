@@ -11,7 +11,7 @@ const GIT_LABELS = {
   added: 'A',
   untracked: 'U',
   deleted: 'D',
-  renamed: 'R'
+  renamed: 'R',
 }
 
 function joinRel(dir, name) {
@@ -62,12 +62,12 @@ function menuItemsFor(target) {
 }
 
 export default function FileTree() {
-  const roots = useWorkspaceStore((s) => s.roots)
-  const activeRootId = useWorkspaceStore((s) => s.activeRootId)
-  const invalidateTree = useWorkspaceStore((s) => s.invalidateTree)
-  const closeByPath = useEditorStore((s) => s.closeByPath)
-  const renameByPath = useEditorStore((s) => s.renameByPath)
-  const openFile = useEditorStore((s) => s.openFile)
+  const roots = useWorkspaceStore(s => s.roots)
+  const activeRootId = useWorkspaceStore(s => s.activeRootId)
+  const invalidateTree = useWorkspaceStore(s => s.invalidateTree)
+  const closeByPath = useEditorStore(s => s.closeByPath)
+  const renameByPath = useEditorStore(s => s.renameByPath)
+  const openFile = useEditorStore(s => s.openFile)
 
   const [expanded, setExpanded] = useState({})
   const [gitStatus, setGitStatus] = useState({})
@@ -80,11 +80,11 @@ export default function FileTree() {
 
   const loadGitStatus = useCallback(() => {
     apiGet('/git/status')
-      .then((data) => setGitStatus(data || {}))
+      .then(data => setGitStatus(data || {}))
       .catch(() => {})
   }, [])
 
-  const showNotice = useCallback((text) => {
+  const showNotice = useCallback(text => {
     setNotice(text)
   }, [])
 
@@ -98,12 +98,12 @@ export default function FileTree() {
     let timer = null
     loadGitStatus()
     const source = subscribeEvents({
-      'file-change': (payload) => {
+      'file-change': payload => {
         clearTimeout(timer)
         timer = setTimeout(() => {
           loadGitStatus()
           // 只失效变化文件所在目录，避免整棵树反复重载
-          const root = roots.find((r) => r.id === payload?.rootId)
+          const root = roots.find(r => r.id === payload?.rootId)
           if (root && payload?.path) {
             const base = root.path.replace(/\\/g, '/').replace(/\/+$/, '')
             const full = payload.path.replace(/\\/g, '/')
@@ -113,7 +113,7 @@ export default function FileTree() {
             }
           }
         }, 600)
-      }
+      },
     })
     return () => {
       clearTimeout(timer)
@@ -124,7 +124,7 @@ export default function FileTree() {
   useEffect(() => {
     if (!menu) return
     const close = () => setMenu(null)
-    const onKey = (e) => {
+    const onKey = e => {
       if (e.key === 'Escape') setMenu(null)
     }
     window.addEventListener('mousedown', close)
@@ -173,7 +173,7 @@ export default function FileTree() {
       setMenu({
         ...target,
         x: Math.min(e.clientX, window.innerWidth - 190),
-        y: Math.min(e.clientY, window.innerHeight - 280)
+        y: Math.min(e.clientY, window.innerHeight - 280),
       })
     },
     openDialog,
@@ -191,7 +191,7 @@ export default function FileTree() {
         try {
           await apiPost('/fs/open-terminal', {
             rootId: target.rootId,
-            path: target.isRoot ? '' : target.relPath
+            path: target.isRoot ? '' : target.relPath,
           })
           showNotice('已在终端中打开')
         } catch (e) {
@@ -220,7 +220,7 @@ export default function FileTree() {
           await apiPut('/fs/file', {
             rootId: dialog.rootId,
             path: newPath,
-            content: ''
+            content: '',
           })
           invalidateTree(dialog.rootId, dialog.relPath)
           openFile(dialog.rootId, newPath).catch(() => {})
@@ -229,9 +229,9 @@ export default function FileTree() {
           const newPath = joinRel(dialog.relPath, value)
           await apiPost('/fs/dir', { rootId: dialog.rootId, path: newPath })
           invalidateTree(dialog.rootId, dialog.relPath)
-          setExpanded((e) => ({
+          setExpanded(e => ({
             ...e,
-            [dialog.rootId + ':' + dialog.relPath]: true
+            [dialog.rootId + ':' + dialog.relPath]: true,
           }))
           showNotice('已创建文件夹 ' + value)
         } else if (dialog.kind === 'rename') {
@@ -240,20 +240,15 @@ export default function FileTree() {
           await apiPost('/fs/rename', {
             rootId: dialog.rootId,
             path: dialog.relPath,
-            newPath
+            newPath,
           })
           invalidateTree(dialog.rootId, parent)
-          renameByPath(
-            dialog.rootId,
-            dialog.relPath,
-            newPath,
-            dialog.type === 'file' ? value : null
-          )
+          renameByPath(dialog.rootId, dialog.relPath, newPath, dialog.type === 'file' ? value : null)
           showNotice('已重命名为 ' + value)
         } else if (dialog.kind === 'delete') {
           await apiDelete('/fs/path', {
             rootId: dialog.rootId,
-            path: dialog.relPath
+            path: dialog.relPath,
           })
           invalidateTree(dialog.rootId, dirOf(dialog.relPath))
           closeByPath(dialog.rootId, dialog.relPath)
@@ -269,10 +264,10 @@ export default function FileTree() {
     },
     closeDialog: () => {
       if (!busy) setDialog(null)
-    }
+    },
   }
 
-  const barRoot = roots.find((r) => r.id === activeRootId) || roots[0]
+  const barRoot = roots.find(r => r.id === activeRootId) || roots[0]
   const barTarget = barRoot
     ? {
         rootId: barRoot.id,
@@ -280,7 +275,7 @@ export default function FileTree() {
         name: barRoot.name,
         type: 'dir',
         isRoot: true,
-        readOnly: !!barRoot.readOnly
+        readOnly: !!barRoot.readOnly,
       }
     : null
 
@@ -317,10 +312,8 @@ export default function FileTree() {
       </div>
       {notice && <div className="tree-notice">{notice}</div>}
       <div className="tree-content">
-        {roots.length === 0 && (
-          <div className="empty-hint">在右侧“工作目录”中添加文件夹</div>
-        )}
-        {roots.map((root) => {
+        {roots.length === 0 && <div className="empty-hint">在右侧“工作目录”中添加文件夹</div>}
+        {roots.map(root => {
           const rootStatus = gitStatus[root.id] || {}
           return (
             <RootNode
@@ -336,11 +329,7 @@ export default function FileTree() {
         })}
       </div>
       {menu && (
-        <div
-          className="tree-context-menu"
-          style={{ left: menu.x, top: menu.y }}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
+        <div className="tree-context-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={e => e.stopPropagation()}>
           {menuItemsFor(menu).map((item, i) =>
             item.sep ? (
               <div className="tree-menu-sep" key={'sep' + i} />
@@ -357,14 +346,8 @@ export default function FileTree() {
         </div>
       )}
       {dialog && (
-        <div
-          className="tree-dialog-backdrop"
-          onMouseDown={actions.closeDialog}
-        >
-          <div
-            className="tree-dialog"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
+        <div className="tree-dialog-backdrop" onMouseDown={actions.closeDialog}>
+          <div className="tree-dialog" onMouseDown={e => e.stopPropagation()}>
             <div className="tree-dialog-title">
               {dialog.kind === 'create-file'
                 ? '新建文件'
@@ -385,19 +368,15 @@ export default function FileTree() {
                 className="tree-dialog-input"
                 autoFocus
                 value={dialogValue}
-                placeholder={
-                  dialog.kind === 'create-dir' ? '文件夹名称' : '文件名称'
-                }
-                onChange={(e) => setDialogValue(e.target.value)}
-                onKeyDown={(e) => {
+                placeholder={dialog.kind === 'create-dir' ? '文件夹名称' : '文件名称'}
+                onChange={e => setDialogValue(e.target.value)}
+                onKeyDown={e => {
                   if (e.key === 'Enter') actions.submitDialog()
                   if (e.key === 'Escape') actions.closeDialog()
                 }}
               />
             )}
-            {dialogError && (
-              <div className="tree-dialog-error">{dialogError}</div>
-            )}
+            {dialogError && <div className="tree-dialog-error">{dialogError}</div>}
             <div className="tree-dialog-actions">
               <button onClick={actions.closeDialog} disabled={busy}>
                 取消
@@ -407,11 +386,7 @@ export default function FileTree() {
                 onClick={actions.submitDialog}
                 disabled={busy}
               >
-                {busy
-                  ? '处理中...'
-                  : dialog.kind === 'delete'
-                    ? '删除'
-                    : '确定'}
+                {busy ? '处理中...' : dialog.kind === 'delete' ? '删除' : '确定'}
               </button>
             </div>
           </div>
@@ -427,17 +402,15 @@ function RootNode({ root, expanded, setExpanded, gitStatus, dirStatus, actions }
     <div className="tree-node">
       <div
         className="tree-label root-label"
-        onClick={() =>
-          setExpanded((e) => ({ ...e, [root.id]: !isOpen }))
-        }
-        onContextMenu={(e) =>
+        onClick={() => setExpanded(e => ({ ...e, [root.id]: !isOpen }))}
+        onContextMenu={e =>
           actions.openMenu(e, {
             rootId: root.id,
             relPath: '',
             name: root.name,
             type: 'dir',
             isRoot: true,
-            readOnly: !!root.readOnly
+            readOnly: !!root.readOnly,
           })
         }
       >
@@ -461,19 +434,10 @@ function RootNode({ root, expanded, setExpanded, gitStatus, dirStatus, actions }
   )
 }
 
-function DirChildren({
-  rootId,
-  relPath,
-  expanded,
-  setExpanded,
-  gitStatus,
-  dirStatus,
-  actions,
-  depth
-}) {
-  const loadDir = useWorkspaceStore((s) => s.loadDir)
-  const treeCache = useWorkspaceStore((s) => s.treeCache)
-  const treeVersion = useWorkspaceStore((s) => s.treeVersion)
+function DirChildren({ rootId, relPath, expanded, setExpanded, gitStatus, dirStatus, actions, depth }) {
+  const loadDir = useWorkspaceStore(s => s.loadDir)
+  const treeCache = useWorkspaceStore(s => s.treeCache)
+  const treeVersion = useWorkspaceStore(s => s.treeVersion)
   const key = rootId + ':' + relPath
   const items = treeCache[key]
   const [visibleCount, setVisibleCount] = useState(FILE_TREE_PAGE_SIZE)
@@ -499,7 +463,7 @@ function DirChildren({
   const { shown, remaining } = pageItems(items, visibleCount)
   return (
     <>
-      {shown.map((item) => (
+      {shown.map(item => (
         <TreeNode
           key={item.name}
           rootId={rootId}
@@ -517,7 +481,7 @@ function DirChildren({
         <button
           className="tree-more"
           style={{ paddingLeft: depth * 12 + 8 }}
-          onClick={() => setVisibleCount((n) => n + FILE_TREE_PAGE_SIZE)}
+          onClick={() => setVisibleCount(n => n + FILE_TREE_PAGE_SIZE)}
         >
           显示更多（剩余 {remaining} 项）
         </button>
@@ -526,38 +490,23 @@ function DirChildren({
   )
 }
 
-function TreeNode({
-  rootId,
-  relPath,
-  item,
-  expanded,
-  setExpanded,
-  gitStatus,
-  dirStatus,
-  actions,
-  depth
-}) {
+function TreeNode({ rootId, relPath, item, expanded, setExpanded, gitStatus, dirStatus, actions, depth }) {
   const fullPath = relPath ? relPath + '/' + item.name : item.name
-  const status =
-    item.type === 'dir'
-      ? dirStatus[fullPath] || ''
-      : gitStatus[fullPath] || ''
+  const status = item.type === 'dir' ? dirStatus[fullPath] || '' : gitStatus[fullPath] || ''
   const key = rootId + ':' + fullPath
   const isOpen = expanded[key]
-  const openFile = useEditorStore((s) => s.openFile)
-  const activeKey = useEditorStore((s) => s.activeKey)
-  const attachFile = useAIStore((s) => s.attachFile)
-  const setPanelTab = useAIStore((s) => s.setPanelTab)
-  const readOnly = useWorkspaceStore(
-    (s) => !!s.roots.find((r) => r.id === rootId)?.readOnly
-  )
+  const openFile = useEditorStore(s => s.openFile)
+  const activeKey = useEditorStore(s => s.activeKey)
+  const attachFile = useAIStore(s => s.attachFile)
+  const setPanelTab = useAIStore(s => s.setPanelTab)
+  const readOnly = useWorkspaceStore(s => !!s.roots.find(r => r.id === rootId)?.readOnly)
   const target = {
     rootId,
     relPath: fullPath,
     name: item.name,
     type: item.type,
     isRoot: false,
-    readOnly
+    readOnly,
   }
 
   if (item.type === 'dir') {
@@ -566,17 +515,13 @@ function TreeNode({
         <div
           className={'tree-label' + (status ? ' git-' + status : '')}
           style={{ paddingLeft: depth * 12 + 8 }}
-          onClick={() => setExpanded((e) => ({ ...e, [key]: !isOpen }))}
-          onContextMenu={(e) => actions.openMenu(e, target)}
+          onClick={() => setExpanded(e => ({ ...e, [key]: !isOpen }))}
+          onContextMenu={e => actions.openMenu(e, target)}
         >
           <span className="arrow">{isOpen ? '▾' : '▸'}</span>
           <span className="icon">📁</span>
           <span>{item.name}</span>
-          {status && (
-            <span className={'git-badge git-' + status}>
-              {GIT_LABELS[status]}
-            </span>
-          )}
+          {status && <span className={'git-badge git-' + status}>{GIT_LABELS[status]}</span>}
         </div>
         {isOpen && (
           <DirChildren
@@ -596,11 +541,7 @@ function TreeNode({
 
   return (
     <div
-      className={
-        'tree-label file-label' +
-        (activeKey === key ? ' active' : '') +
-        (status ? ' git-' + status : '')
-      }
+      className={'tree-label file-label' + (activeKey === key ? ' active' : '') + (status ? ' git-' + status : '')}
       style={{ paddingLeft: depth * 12 + 8 }}
       onClick={() => openFile(rootId, fullPath).catch(() => {})}
       onDoubleClick={() => {
@@ -608,14 +549,12 @@ function TreeNode({
         attachFile({ key, rootId, path: fullPath, name: item.name })
         setPanelTab('chat')
       }}
-      onContextMenu={(e) => actions.openMenu(e, target)}
+      onContextMenu={e => actions.openMenu(e, target)}
       title="单击打开，双击添加到 AI 对话，右键更多操作"
     >
       <span className="icon">📄</span>
       <span>{item.name}</span>
-      {status && (
-        <span className={'git-badge git-' + status}>{GIT_LABELS[status]}</span>
-      )}
+      {status && <span className={'git-badge git-' + status}>{GIT_LABELS[status]}</span>}
     </div>
   )
 }

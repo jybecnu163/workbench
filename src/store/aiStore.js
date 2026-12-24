@@ -16,12 +16,7 @@ function loadMessages() {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (m) =>
-        m &&
-        typeof m.content === 'string' &&
-        (m.content.length > 0 || m.role === 'user')
-    )
+    return parsed.filter(m => m && typeof m.content === 'string' && (m.content.length > 0 || m.role === 'user'))
   } catch {
     return []
   }
@@ -42,7 +37,7 @@ export const useAIStore = create((set, get) => ({
 
   // 移除一个待确认提案（批准或丢弃后调用）
   removeProposal(id) {
-    set((s) => ({ proposals: s.proposals.filter((p) => p.id !== id) }))
+    set(s => ({ proposals: s.proposals.filter(p => p.id !== id) }))
   },
 
   // 批准并执行一个提案，结果作为工具消息追加到对话
@@ -50,23 +45,22 @@ export const useAIStore = create((set, get) => ({
     set({ status: '正在执行确认的操作…' })
     try {
       const res = await apiPost('/ai/proposals/' + encodeURIComponent(id) + '/approve', { context })
-      set((s) => ({
-        proposals: s.proposals.filter((p) => p.id !== id),
+      set(s => ({
+        proposals: s.proposals.filter(p => p.id !== id),
         messages: [
           ...s.messages,
           {
             role: 'tool',
-            content: (res.ok ? '✓ 已确认执行：' : '✗ 执行失败：') +
-              (res.ok ? '' : res.error || '')
-          }
+            content: (res.ok ? '✓ 已确认执行：' : '✗ 执行失败：') + (res.ok ? '' : res.error || ''),
+          },
         ],
-        status: ''
+        status: '',
       }))
     } catch (e) {
-      set((s) => ({
-        proposals: s.proposals.filter((p) => p.id !== id),
+      set(s => ({
+        proposals: s.proposals.filter(p => p.id !== id),
         messages: [...s.messages, { role: 'tool', content: '✗ 执行失败：' + e.message }],
-        status: ''
+        status: '',
       }))
     }
   },
@@ -76,9 +70,9 @@ export const useAIStore = create((set, get) => ({
     try {
       await apiPost('/ai/proposals/' + encodeURIComponent(id) + '/discard', {})
     } catch {}
-    set((s) => ({
-      proposals: s.proposals.filter((p) => p.id !== id),
-      messages: [...s.messages, { role: 'tool', content: '已取消该操作' }]
+    set(s => ({
+      proposals: s.proposals.filter(p => p.id !== id),
+      messages: [...s.messages, { role: 'tool', content: '已取消该操作' }],
     }))
   },
 
@@ -89,17 +83,15 @@ export const useAIStore = create((set, get) => ({
 
   // 附加一个文件到状态中
   attachFile(file) {
-    set((s) => ({
-      attachedFiles: s.attachedFiles.some((f) => f.key === file.key)
-        ? s.attachedFiles
-        : [...s.attachedFiles, file]
+    set(s => ({
+      attachedFiles: s.attachedFiles.some(f => f.key === file.key) ? s.attachedFiles : [...s.attachedFiles, file],
     }))
   },
 
   // 移除一个已附加的文件
   removeAttachedFile(key) {
-    set((s) => ({
-      attachedFiles: s.attachedFiles.filter((f) => f.key !== key)
+    set(s => ({
+      attachedFiles: s.attachedFiles.filter(f => f.key !== key),
     }))
   },
 
@@ -121,15 +113,13 @@ export const useAIStore = create((set, get) => ({
       const res = await apiGet('/ai/models')
       const models = res.models || []
       const saved = get().model
-      const model = models.some((m) => m.name === saved)
-        ? saved
-        : models[0]?.name || ''
+      const model = models.some(m => m.name === saved) ? saved : models[0]?.name || ''
       if (model) localStorage.setItem(MODEL_KEY, model)
       set({
         models,
         model,
         modelsError: res.error || '',
-        loadingModels: false
+        loadingModels: false,
       })
     } catch (e) {
       set({ models: [], modelsError: e.message, loadingModels: false })
@@ -149,33 +139,33 @@ export const useAIStore = create((set, get) => ({
     const assistantId = 'a_' + suffix
     const thinkingId = 't_' + suffix
     const aiMsg = { id: assistantId, role: 'assistant', content: '' }
-    set((s) => ({
+    set(s => ({
       messages: [...s.messages, userMsg, aiMsg],
       streaming: true,
-      status: '正在思考…'
+      status: '正在思考…',
     }))
     const messagesForApi = get()
       .messages.slice(0, -1)
-      .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .map((m) => ({ role: m.role, content: m.content }))
-    const findAssistant = (msgs) => msgs.findIndex((m) => m.id === assistantId)
-    const insertBeforeAssistant = (msg) =>
-      set((s) => {
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .map(m => ({ role: m.role, content: m.content }))
+    const findAssistant = msgs => msgs.findIndex(m => m.id === assistantId)
+    const insertBeforeAssistant = msg =>
+      set(s => {
         const msgs = [...s.messages]
         const idx = findAssistant(msgs)
         msgs.splice(idx === -1 ? msgs.length : idx, 0, msg)
         return { messages: msgs }
       })
-    const appendThinking = (text) => {
-      set((s) => {
+    const appendThinking = text => {
+      set(s => {
         const msgs = [...s.messages]
-        let idx = msgs.findIndex((m) => m.id === thinkingId)
+        let idx = msgs.findIndex(m => m.id === thinkingId)
         if (idx === -1) {
           idx = findAssistant(msgs)
           msgs.splice(idx === -1 ? msgs.length : idx, 0, {
             id: thinkingId,
             role: 'thinking',
-            content: ''
+            content: '',
           })
         }
         msgs[idx] = { ...msgs[idx], content: msgs[idx].content + text }
@@ -186,12 +176,12 @@ export const useAIStore = create((set, get) => ({
     await streamChat(
       { messages: messagesForApi, context, model: get().model },
       {
-        onThinking: (text) => {
+        onThinking: text => {
           appendThinking(text)
           set({ status: '正在思考…' })
         },
-        onToken: (text) => {
-          set((s) => {
+        onToken: text => {
+          set(s => {
             const msgs = [...s.messages]
             const idx = findAssistant(msgs)
             if (idx !== -1) {
@@ -201,45 +191,43 @@ export const useAIStore = create((set, get) => ({
           })
           set({ status: '正在生成回答…' })
         },
-        onToolCall: (info) => {
+        onToolCall: info => {
           insertBeforeAssistant({
             role: 'tool',
-            content: '调用工具 · ' + info.name + '\n' + (info.summary || '')
+            content: '调用工具 · ' + info.name + '\n' + (info.summary || ''),
           })
           set({ status: '正在执行：' + (info.summary || info.name) })
         },
-        onToolResult: (info) => {
+        onToolResult: info => {
           insertBeforeAssistant({
             role: 'tool',
-            content: (info.ok ? '✓ ' : '✗ ') + (info.summary || '')
+            content: (info.ok ? '✓ ' : '✗ ') + (info.summary || ''),
           })
           set({ status: info.ok ? '执行完成' : '执行失败' })
         },
-        onProposal: (proposal) => {
-          set((s) => ({
-            proposals: s.proposals.some((p) => p.id === proposal.id)
-              ? s.proposals
-              : [...s.proposals, proposal],
-            status: '有操作需要确认'
+        onProposal: proposal => {
+          set(s => ({
+            proposals: s.proposals.some(p => p.id === proposal.id) ? s.proposals : [...s.proposals, proposal],
+            status: '有操作需要确认',
           }))
         },
         onDone: () => set({ streaming: false, status: '' }),
-        onError: (e) => {
-          set((s) => {
+        onError: e => {
+          set(s => {
             const msgs = [...s.messages]
             const idx = findAssistant(msgs)
             if (idx !== -1) {
               msgs[idx] = {
                 ...msgs[idx],
-                content: msgs[idx].content + '\n[Error] ' + e.message
+                content: msgs[idx].content + '\n[Error] ' + e.message,
               }
             }
             return { messages: msgs, streaming: false, status: '' }
           })
-        }
+        },
       }
     )
-  }
+  },
 }))
 
 // 对话历史持久化上限：保留最近 60 条且总字符不超过 500KB，避免撑爆 localStorage
@@ -259,16 +247,13 @@ export function trimMessages(messages) {
 let saveTimer = null
 function saveMessages() {
   try {
-    localStorage.setItem(
-      MESSAGES_KEY,
-      JSON.stringify(trimMessages(useAIStore.getState().messages))
-    )
+    localStorage.setItem(MESSAGES_KEY, JSON.stringify(trimMessages(useAIStore.getState().messages)))
   } catch (e) {
     console.warn('[aiStore] 持久化对话历史失败：', e)
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('workbench:notify', {
-          detail: { type: 'error', message: '保存对话历史失败：本地存储空间不足' }
+          detail: { type: 'error', message: '保存对话历史失败：本地存储空间不足' },
         })
       )
     }

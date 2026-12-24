@@ -31,7 +31,7 @@ describe('fs/files 读写与安全约束', () => {
     await files.writeFile(rootId, 'conflict.txt', 'v1')
     await assert.rejects(
       () => files.writeFile(rootId, 'conflict.txt', 'v2', 'stale'),
-      (err) => {
+      err => {
         assert.equal(err.code, 'FILE_CONFLICT')
         assert.equal(err.diskContent, 'v1')
         return true
@@ -79,8 +79,8 @@ describe('fs/files 读写与安全约束', () => {
     await files.writeFile(rootId, 'node_modules/ignored.js', 'x')
     const items = await files.listDir(rootId, '')
     assert.equal(items[0].type, 'dir')
-    assert.ok(items.some((i) => i.name === 'zdir' && i.type === 'dir'))
-    assert.ok(items.some((i) => i.name === 'afile.txt'))
-    assert.ok(!items.some((i) => i.name === 'node_modules'))
+    assert.ok(items.some(i => i.name === 'zdir' && i.type === 'dir'))
+    assert.ok(items.some(i => i.name === 'afile.txt'))
+    assert.ok(!items.some(i => i.name === 'node_modules'))
   })
 })

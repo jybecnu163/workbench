@@ -21,9 +21,7 @@ before(async () => {
   rootId = root.id
   await fs.writeFile(path.join(tmp, 'a.txt'), 'hello world\nfoo bar\n')
   await fs.writeFile(path.join(tmp, 'b.txt'), 'hello again\n')
-  ;({ searchFiles, buildMatcher, replaceOne, replaceAll } = await import(
-    '../server/search-service.js'
-  ))
+  ;({ searchFiles, buildMatcher, replaceOne, replaceAll } = await import('../server/search-service.js'))
 })
 
 after(async () => {
@@ -47,10 +45,7 @@ describe('searchFiles 上限与中止', () => {
 
   it('扫描中途中止时返回已收集的结果', async () => {
     let checks = 0
-    const res = await searchFiles(
-      { query: 'hello', roots: [rootId], glob: 'a.txt' },
-      () => ++checks > 4
-    )
+    const res = await searchFiles({ query: 'hello', roots: [rootId], glob: 'a.txt' }, () => ++checks > 4)
     assert.equal(res.aborted, true)
     assert.equal(res.truncated, true)
     assert.equal(res.totalMatches, 1)
@@ -91,7 +86,7 @@ describe('replaceOne / replaceAll', () => {
       column: 0,
       query: 'foo=(\\d+)',
       regex: true,
-      replacement: 'bar=$1'
+      replacement: 'bar=$1',
     })
     assert.equal(res.replaced, 1)
     assert.equal(await fs.readFile(path.join(tmp, 'cap.txt'), 'utf-8'), 'bar=123\n')
@@ -107,7 +102,7 @@ describe('replaceOne / replaceAll', () => {
       query: 'hello',
       replacement: 'hi',
       glob: 'rw.txt',
-      roots: [rootId, roRoot.id]
+      roots: [rootId, roRoot.id],
     })
     assert.equal(res.filesChanged, 1)
     assert.equal(res.replacements, 1)

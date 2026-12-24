@@ -2,8 +2,7 @@
  * 提示词构建。
  * 负责把工作目录授权信息、附件文件预览和操作规则拼进模型上下文。
  */
-import {readFileSlice} from '../fs-service.js'
-import {TOOL_RESULT_LIMIT} from '../config.js'
+import { readFileSlice } from '../fs-service.js'
 
 /**
  * 构建系统提示词。
@@ -14,35 +13,15 @@ import {TOOL_RESULT_LIMIT} from '../config.js'
  */
 export function buildSystemPrompt(context, roots) {
     const rootList = roots.length
-        ? roots
-            .map(
-                (r) =>
-                    '- ' + r.name + ' (rootId: ' + r.id + (r.readOnly ? ', 只读' : '') + ')'
-            )
-            .join('\n')
+        ? roots.map(r => '- ' + r.name + ' (rootId: ' + r.id + (r.readOnly ? ', 只读' : '') + ')').join('\n')
         : '- （当前没有授权的工作目录）'
     const activeFile = context?.activeFile
-        ? '\n当前打开文件: ' +
-        context.activeFile.path +
-        ' (rootId: ' +
-        context.activeFile.rootId +
-        ')'
+        ? '\n当前打开文件: ' + context.activeFile.path + ' (rootId: ' + context.activeFile.rootId + ')'
         : ''
     const files = (context?.attachedFiles || []).slice(0, 5)
     const attachedText = files.length
         ? '\n当前对话的附件文件（也是用户请求的操作目标）：\n' +
-        files
-            .map(
-                (f) =>
-                    '- ' +
-                    (f.name || f.path) +
-                    ' (rootId: ' +
-                    f.rootId +
-                    ', path: ' +
-                    f.path +
-                    ')'
-            )
-            .join('\n')
+          files.map(f => '- ' + (f.name || f.path) + ' (rootId: ' + f.rootId + ', path: ' + f.path + ')').join('\n')
         : ''
     return (
         'You are a coding assistant with local file tools. ' +
@@ -74,28 +53,26 @@ export async function buildAttachmentNote(context, roots) {
     if (!files.length) return ''
     const parts = []
     for (const f of files) {
-        if (!roots.some((r) => r.id === f.rootId)) continue
+        if (!roots.some(r => r.id === f.rootId)) continue
         let content
         try {
             const slice = await readFileSlice(f.rootId, f.path, 0, 1500)
             content =
                 slice.content +
-                (slice.hasMore
-                    ? '\n...[仅预览前 1500 字符，完整内容请调用 read_file 工具分段读取]'
-                    : '')
+                (slice.hasMore ? '\n...[仅预览前 1500 字符，完整内容请调用 read_file 工具分段读取]' : '')
         } catch (e) {
             content = '[读取失败: ' + e.message + ']'
         }
         parts.push(
             '【附件文件】' +
-            (f.name || f.path) +
-            ' (rootId: ' +
-            f.rootId +
-            ', path: ' +
-            f.path +
-            ')\n```\n' +
-            content +
-            '\n```'
+                (f.name || f.path) +
+                ' (rootId: ' +
+                f.rootId +
+                ', path: ' +
+                f.path +
+                ')\n```\n' +
+                content +
+                '\n```'
         )
     }
     if (!parts.length) return ''
