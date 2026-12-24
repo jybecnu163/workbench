@@ -13,6 +13,7 @@ import {resolveSafe} from './path-guard.js'
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024
 const MAX_MATCHES = 2000
+const MAX_CANDIDATES = 20000
 
 /** 转义正则特殊字符，用于普通文本搜索 */
 function escapeRegExp(str) {
@@ -58,13 +59,21 @@ function includePatterns(glob) {
 }
 
 /**
- * 收集所有工作目录下符合筛选条件的文本文件。
+ * 收集所有工作目录下符合筛选条件的文本文件，带候选数量上限与中止检查。
  * @param {Array} roots 工作目录列表
  * @param {string} glob 路径筛选
+ * @param {Function} [isAborted] 中止检查回调
+ * @returns {Promise<{files: Array, truncated: boolean, aborted: boolean}>}
  */
-async function collectFiles(roots, glob) {
+async function collectFiles(roots, glob, isAborted) {
     const files = []
+    let truncated = false
+    let aborted = false
     for (const root of roots) {
+        if (isAborted && isAborted()) {
+            aborted = true
+            break
+        }
         // 复用工作目录的 ignore 列表，排除 node_modules/.git/dist 等
         const ignore = (root.ignore || []).flatMap((name) => [
             '**/' + name + '/**',
@@ -80,13 +89,22 @@ async function collectFiles(roots, glob) {
             unique: true
         })
         for (const rel of entries) {
+            if (isAborted && isAborted()) {
+                aborted = true
+                break
+            }
+            if (files.length >= MAX_CANDIDATES) {
+                truncated = true
+                break
+            }
             files.push({
                 root,
                 relPath: rel.split(path.sep).join('/')
             })
         }
+        if (truncated || aborted) break
     }
-    return files
+    return {files, truncated, aborted}
 }
 
 /**
@@ -108,57 +126,84 @@ async function readText(full) {
  * @param {RegExp} matcher 匹配正则
  * @param {number} remaining 剩余可收集命中数
  */
-async function matchesInFile(full, matcher, remaining) {
+async function matchesInFile(full, matcher, remaining, isAborted) {
     const stat = await fs.stat(full)
     if (stat.size > MAX_FILE_SIZE) return []
     const matches = []
+    const stream = createReadStream(full, {encoding: 'utf-8'})
     const rl = readline.createInterface({
-        input: createReadStream(full, {encoding: 'utf-8'}),
+        input: stream,
         crlfDelay: Infinity
     })
     let lineNo = 0
-    for await (const text of rl) {
-        lineNo++
-        // 含 NUL 视为二进制，停止扫描
-        if (text.includes('\0')) return []
-        matcher.lastIndex = 0
-        let m
-        while ((m = matcher.exec(text)) !== null) {
-            matches.push({
-                line: lineNo,
-                column: m.index,
-                endColumn: m.index + m[0].length,
-                text
-            })
-            if (m[0].length === 0) matcher.lastIndex++
+    try {
+        for await (const text of rl) {
+            if (isAborted && isAborted()) return matches
+            lineNo++
+            // 含 NUL 视为二进制，停止扫描
+            if (text.includes('\0')) return []
+            matcher.lastIndex = 0
+            let m
+            while ((m = matcher.exec(text)) !== null) {
+                matches.push({
+                    line: lineNo,
+                    column: m.index,
+                    endColumn: m.index + m[0].length,
+                    text
+                })
+                if (m[0].length === 0) matcher.lastIndex++
+                if (matches.length >= remaining) break
+            }
             if (matches.length >= remaining) break
         }
-        if (matches.length >= remaining) break
+    } finally {
+        rl.close()
+        stream.destroy()
     }
-    rl.close()
     return matches
 }
 
 /**
  * 跨文件搜索，结果按文件分组。
  * @param {Object} params 搜索参数
- * @returns {Promise<Object>} 分组结果、总命中数、是否截断
+ * @param {Function} [isAborted] 中止检查回调，返回 true 时立即停止扫描
+ * @returns {Promise<Object>} 分组结果、总命中数、是否截断/中止
  */
-export async function searchFiles(params) {
+export async function searchFiles(params, isAborted) {
     const matcher = buildMatcher(params)
     if (!matcher) {
-        return {files: [], totalMatches: 0, truncated: false, filesSearched: 0}
+        return {
+            files: [], totalMatches: 0, truncated: false,
+            filesSearched: 0, candidatesTruncated: false, aborted: false
+        }
     }
     const workspace = await getWorkspace()
     const roots = Array.isArray(params.roots) && params.roots.length
         ? workspace.roots.filter((r) => params.roots.includes(r.id))
         : workspace.roots
-    const candidates = await collectFiles(roots, params.glob)
+    const {
+        files: candidates,
+        truncated: candidatesTruncated,
+        aborted: collectAborted
+    } = await collectFiles(roots, params.glob, isAborted)
+    if (collectAborted) {
+        return {
+            files: [], totalMatches: 0, truncated: true,
+            filesSearched: 0, candidatesTruncated, aborted: true
+        }
+    }
 
     const files = []
     let totalMatches = 0
-    let truncated = false
+    let scanned = 0
+    let truncated = candidatesTruncated
     for (const {root, relPath} of candidates) {
+        if (isAborted && isAborted()) {
+            return {
+                files, totalMatches, truncated: true,
+                filesSearched: scanned, candidatesTruncated, aborted: true
+            }
+        }
         if (totalMatches >= MAX_MATCHES) {
             truncated = true
             break
@@ -169,9 +214,10 @@ export async function searchFiles(params) {
         } catch {
             continue
         }
+        scanned++
         let matches
         try {
-            matches = await matchesInFile(full, matcher, MAX_MATCHES - totalMatches)
+            matches = await matchesInFile(full, matcher, MAX_MATCHES - totalMatches, isAborted)
         } catch {
             continue
         }
@@ -185,8 +231,17 @@ export async function searchFiles(params) {
             totalMatches += matches.length
             if (totalMatches >= MAX_MATCHES) truncated = true
         }
+        if (isAborted && isAborted()) {
+            return {
+                files, totalMatches, truncated: true,
+                filesSearched: scanned, candidatesTruncated, aborted: true
+            }
+        }
     }
-    return {files, totalMatches, truncated, filesSearched: candidates.length}
+    return {
+        files, totalMatches, truncated,
+        filesSearched: scanned, candidatesTruncated, aborted: false
+    }
 }
 
 /**

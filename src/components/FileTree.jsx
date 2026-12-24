@@ -125,7 +125,7 @@ export default function FileTree() {
               invalidateTree(root.id, dirOf(rel))
             }
           }
-        }, 300)
+        }, 600)
       }
     })
     return () => {

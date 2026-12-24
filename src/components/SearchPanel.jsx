@@ -20,6 +20,7 @@ export default function SearchPanel() {
     const [notice, setNotice] = useState('')
     const [collapsed, setCollapsed] = useState({})
     const inputRef = useRef(null)
+    const abortRef = useRef(null)
     const openFile = useEditorStore((s) => s.openFile)
 
     useEffect(() => {
@@ -42,28 +43,38 @@ export default function SearchPanel() {
             setError('')
             return
         }
+        // 取消上一次未完成的搜索，避免慢请求堆积与过期结果覆盖
+        if (abortRef.current) abortRef.current.abort()
+        const controller = new AbortController()
+        abortRef.current = controller
         setSearching(true)
         setError('')
         setNotice('')
         try {
-            const data = await apiPost('/fs/search', buildParams())
+            const data = await apiPost('/fs/search', buildParams(), controller.signal)
+            if (controller.signal.aborted) return
             setResults(data)
             setCollapsed({})
         } catch (e) {
+            if (e.name === 'AbortError') return
             setError(e.message)
             setResults({files: [], totalMatches: 0, truncated: false})
         } finally {
-            setSearching(false)
+            if (abortRef.current === controller) setSearching(false)
         }
     }
 
     useEffect(() => {
         if (!query) {
+            if (abortRef.current) abortRef.current.abort()
             setResults({files: [], totalMatches: 0, truncated: false})
             return
         }
         const timer = setTimeout(doSearch, 250)
-        return () => clearTimeout(timer)
+        return () => {
+            clearTimeout(timer)
+            if (abortRef.current) abortRef.current.abort()
+        }
     }, [query, caseSensitive, wholeWord, regex, glob])
 
     /** 点击命中结果：打开文件并跳到对应行 */

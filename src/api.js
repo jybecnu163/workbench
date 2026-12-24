@@ -65,11 +65,12 @@ export function apiGet(url) {
  * @param {Object} body - The request body as an object.
  * @returns {Promise<Object>} - The JSON response from the server.
  */
-export function apiPost(url, body) {
+export function apiPost(url, body, signal) {
   return request(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal
   })
 }
 

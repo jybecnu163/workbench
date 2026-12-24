@@ -149,8 +149,8 @@ server/
 ├─ workspace.js              getWorkspace / addRoot / updateRoot / removeRoot / getRoot
 ├─ path-guard.js             resolveSafe：realpath + path.resolve 防穿越与符号链接逃逸
 ├─ watcher.js                chokidar 多根监听，广播 file-change（含 rootId/event/path/relPath）
-├─ git-service.js            git porcelain v1 -z 解析，兼容 status.relativePaths=true
-├─ search-service.js         buildMatcher / searchFiles / replaceOne / replaceAll
+├─ git-service.js            git porcelain v1 -z 解析，兼容 status.relativePaths=true；2 秒缓存并合并并发请求，file-change 时失效
+├─ search-service.js         buildMatcher / searchFiles / replaceOne / replaceAll；候选与命中上限、可中止扫描
 ├─ fs-service.js             聚合出口（保持旧导入路径）
 ├─ fs/
 │  ├─ files.js               resolveFilePath / listDir / readFile / readFileSlice / writeFile /
@@ -191,7 +191,7 @@ server/
 | DELETE | `/api/fs/path`                   | 删除文件或递归删除目录                                                                              |
 | GET    | `/api/fs/absolute?rootId=&path=` | 获取规范化绝对路径，供复制路径使用                                                                        |
 | POST   | `/api/fs/open-terminal`          | 在系统终端中打开指定目录                                                                             |
-| POST   | `/api/fs/search`                 | 跨文件搜索，结果按文件分组                                                                            |
+| POST   | `/api/fs/search`                 | 跨文件搜索，结果按文件分组；带候选/命中上限，客户端断开时中止扫描                                                         |
 | POST   | `/api/fs/replace`                | `mode:'one'` 单条替换 / `mode:'all'` 全部替换                                                    |
 | GET    | `/api/ai/models`                 | 获取 Ollama 已拉取模型列表                                                                        |
 | POST   | `/api/ai/chat`                   | SSE 流式对话与工具调用                                                                            |
@@ -228,8 +228,8 @@ event: error          data: {"message":"..."}
 
 ## 5.1 外部文件变更与保存冲突
 
-1. chokidar 监听根目录，文件变化经 `events.emit('file-change', ...)` 由 `/api/events` 推送，`relPath` 为相对根目录的 `/` 分隔路径。
-2. `FileTree` 收到后防抖刷新 Git 状态并使变化目录的树缓存失效；`App.jsx` 分发给 `editorStore.handleExternalChange`。
+1. chokidar 监听根目录，文件变化经 `events.emit('file-change', ...)` 由 `/api/events` 推送，`relPath` 为相对根目录的 `/` 分隔路径；同时调用 `invalidateGitStatus(rootId)` 使该根目录的 Git 状态缓存失效。
+2. `FileTree` 收到后以 600ms 防抖合并连续变更，刷新 Git 状态并使变化目录的树缓存失效；`App.jsx` 分发给 `editorStore.handleExternalChange`。
 3. `handleExternalChange` 读取磁盘内容并与标签的 `diskContent` 对比：
    - 与 `pendingSaves` 一致：视为自身保存，仅更新基线并清除 `dirty`。
    - 无未保存更改：调用 `reloadFromDisk` 自动重载，`reloadVersion` 递增驱动 CodeEditor 同步文档且不标脏；文件被外部删除则关闭标签。

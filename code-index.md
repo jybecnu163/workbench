@@ -66,7 +66,8 @@
 
 | 方法                       | 类型 | 说明                                                                                                                                                                           |
 |--------------------------|----|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `gitStatusForRoot(root)` | 导出 | 先 `rev-parse --is-inside-work-tree` 确认仓库，再以 `-c status.relativePaths=true status --porcelain=v1 -z --untracked-files=all` 解析（去 BOM、按 NUL 分割、消费 R/C 的第二个路径、忽略 `!!`）；异常返回 `{}` |
+| `gitStatusForRoot(root)` | 导出 | 2 秒短时缓存并合并并发请求；先 `rev-parse --is-inside-work-tree` 确认仓库，再以 `-c status.relativePaths=true status --porcelain=v1 -z --untracked-files=all` 解析（去 BOM、按 NUL 分割、消费 R/C 的第二个路径、忽略 `!!`）；异常返回 `{}` 且不缓存 |
+| `invalidateGitStatus(rootId)` | 导出 | 使指定工作目录的 Git 状态缓存失效，供 `watcher` 在 `file-change` 时调用 |
 
 ### `server/search-service.js` — 跨文件搜索与替换
 使用 `fast-glob` 收集候选文件，`createReadStream + readline` 流式逐行扫描，上限 `MAX_FILE_SIZE=5MB`、`MAX_MATCHES=2000`。
@@ -76,10 +77,10 @@
 | `escapeRegExp(str)`                                      | 内部 | 转义正则特殊字符，用于普通文本搜索                                                |
 | `buildMatcher({query, caseSensitive, wholeWord, regex})` | 导出 | 按大小写/全词/正则选项构造匹配正则，非法或空关键词返回 `null`                              |
 | `includePatterns(glob)`                                  | 内部 | 把用户路径筛选规整为 fast-glob include 模式                                  |
-| `collectFiles(roots, glob)`                              | 内部 | 复用 `root.ignore` 排除忽略目录，收集所有候选文件 `{root, relPath}`               |
+| `collectFiles(roots, glob, isAborted)`                   | 内部 | 复用 `root.ignore` 排除忽略目录，收集候选文件 `{root, relPath}`；带 `MAX_CANDIDATES=20000` 上限与中止检查，返回 `{files, truncated, aborted}` |
 | `readText(full)`                                         | 内部 | 读取文本文件，超 5MB 或含 NUL 字节返回 `null`                                  |
-| `matchesInFile(full, matcher, remaining)`                | 内部 | 流式逐行扫描单文件，收集 `{line, column, endColumn, text}` 命中                |
-| `searchFiles(params)`                                    | 导出 | 跨文件搜索，返回 `{files, totalMatches, truncated, filesSearched}`，按文件分组 |
+| `matchesInFile(full, matcher, remaining, isAborted)`     | 内部 | 流式逐行扫描单文件，收集 `{line, column, endColumn, text}` 命中，支持中止并释放流 |
+| `searchFiles(params, isAborted)`                         | 导出 | 跨文件搜索，返回 `{files, totalMatches, truncated, filesSearched, candidatesTruncated, aborted}`，按文件分组；命中上限 `MAX_MATCHES=2000` |
 | `replaceOne(params)`                                     | 导出 | 按 `line`/`column` 精确定位并替换单条命中，保留 `$1` 捕获组引用                      |
 | `replaceAll(params)`                                     | 导出 | 按当前搜索条件替换所有命中，跳过只读根目录，返回 `{filesChanged, replacements}`          |
 
@@ -240,7 +241,7 @@
 |-------------------------------|----|-----------------------------------------------------------------------------|
 | `request(url, options)`       | 内部 | 统一 `fetch` 封装与错误处理                                                          |
 | `apiGet(url)`                 | 导出 | GET 请求                                                                      |
-| `apiPost(url, body)`          | 导出 | POST JSON 请求                                                                |
+| `apiPost(url, body, signal)`  | 导出 | POST JSON 请求，支持传入 `AbortSignal` 取消请求                                |
 | `apiPut(url, body)`           | 导出 | PUT JSON 请求                                                                 |
 | `apiPatch(url, body)`         | 导出 | PATCH JSON 请求                                                               |
 | `apiDelete(url, body?)`       | 导出 | DELETE 请求                                                                   |

@@ -7,6 +7,7 @@ import path from 'path'
 import {EventEmitter} from 'events'
 import {registerCleanup} from './shutdown.js'
 import {consumeAiWrite} from './ai/write-source.js'
+import {invalidateGitStatus} from './git-service.js'
 
 /** rootId -> chokidar 监听器，避免重复监听同一目录 */
 const watchers = new Map()
@@ -42,6 +43,7 @@ export function watchRoot(root) {
             : ''
         const normRel = relPath.replace(/\\/g, '/')
         const source = consumeAiWrite(root.id, normRel) ? 'ai' : 'external'
+        invalidateGitStatus(root.id)
         events.emit('file-change', {
             rootId: root.id,
             event,

@@ -8,12 +8,15 @@ import {replaceAll, replaceOne, searchFiles} from '../search-service.js'
  * @param {Object} app Express 应用
  */
 export function registerSearchRoutes(app) {
-    /** 跨文件搜索，结果按文件分组 */
+    /** 跨文件搜索，结果按文件分组；客户端断开时中止扫描 */
     app.post('/api/fs/search', async (req, res) => {
         try {
-            res.json(await searchFiles(req.body || {}))
+            const result = await searchFiles(req.body || {}, () =>
+                req.aborted || res.writableEnded
+            )
+            if (!res.writableEnded && !req.aborted) res.json(result)
         } catch (e) {
-            res.status(400).json({error: e.message})
+            if (!res.writableEnded) res.status(400).json({error: e.message})
         }
     })
 

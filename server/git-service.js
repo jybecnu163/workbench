@@ -7,13 +7,37 @@ import {promisify} from 'util'
 import {GIT_STATUS_CATEGORY} from './config.js'
 
 const execFileAsync = promisify(execFile)
+const CACHE_TTL_MS = 2000
+
+/** rootId -> {at, promise}，短时缓存并合并并发请求 */
+const cache = new Map()
 
 /**
- * 查询单个工作目录的 Git 状态。
+ * 查询单个工作目录的 Git 状态（带短时缓存与并发合并）。
  * @param {{id: string, path: string}} root 工作目录
  * @returns {Promise<Object<string, string>>} 相对路径 -> 状态类别
  */
-export async function gitStatusForRoot(root) {
+export function gitStatusForRoot(root) {
+    const cached = cache.get(root.id)
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.promise
+    const promise = queryGitStatus(root)
+    cache.set(root.id, {at: Date.now(), promise})
+    // 从查询完成时刻起算 TTL；失败结果不缓存，避免瞬时错误持续影响
+    promise.then(
+        (value) => cache.set(root.id, {at: Date.now(), promise: Promise.resolve(value)}),
+        () => {
+            if (cache.get(root.id)?.promise === promise) cache.delete(root.id)
+        }
+    )
+    return promise
+}
+
+/** 使某个工作目录的 Git 状态缓存失效，供文件变更时调用 */
+export function invalidateGitStatus(rootId) {
+    cache.delete(rootId)
+}
+
+async function queryGitStatus(root) {
     try {
         // 先确认当前目录处于 Git 工作树中，非仓库直接返回空对象
         await execFileAsync('git', ['rev-parse', '--is-inside-work-tree'], {
@@ -58,8 +82,6 @@ export async function gitStatusForRoot(root) {
                 (code[1] === '?' ? 'untracked' : 'modified')
             if (filePath && category !== 'ignored') result[filePath] = category
         }
-        console.log('[server] gitStatusForRoot result:' + result)
-
         return result
     } catch {
         // 任何异常（非 Git 仓库、超时、路径不存在）都视为没有状态
