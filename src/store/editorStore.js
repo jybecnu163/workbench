@@ -1,5 +1,11 @@
 import { create } from 'zustand'
 import { apiGet, apiPut } from '../api.js'
+import { isLargeContent } from '../editor/large-file.js'
+
+function notify(message, type = 'info') {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent('workbench:notify', { detail: { type, message } }))
+}
 
 const TABS_KEY = 'workbench.editor.tabs'
 
@@ -32,6 +38,7 @@ function loadEditor() {
         language: t.language || detectLang(t.name || t.path),
         reloadVersion: 0,
         conflict: null,
+        largeFile: false,
         hydrated: false
       }))
     const activeKey = tabs.some((t) => t.key === parsed.activeKey)
@@ -96,6 +103,7 @@ export const useEditorStore = create((set, get) => ({
       : (await apiGet(
           '/fs/file?rootId=' + rootId + '&path=' + encodeURIComponent(relPath)
         )).content
+    const largeFile = !image && isLargeContent(content)
     const tab = {
       key,
       rootId,
@@ -108,6 +116,7 @@ export const useEditorStore = create((set, get) => ({
       language: detectLang(name),
       reloadVersion: 0,
       conflict: null,
+      largeFile,
       hydrated: true
     }
     set((s) => ({
@@ -115,6 +124,7 @@ export const useEditorStore = create((set, get) => ({
       activeKey: key,
       pendingJump: line ? { key, line, ts: Date.now() } : null
     }))
+    if (largeFile) notify('大文件（' + name + '）已以只读精简模式打开')
   },
   /** 为从 localStorage 恢复的标签从磁盘加载内容；读取失败的标签自动移除 */
   async hydrateTabs() {
@@ -143,6 +153,7 @@ export const useEditorStore = create((set, get) => ({
                   diskContent: content,
                   dirty: false,
                   conflict: null,
+                  largeFile: isLargeContent(content),
                   hydrated: true
                 }
               : t
@@ -194,7 +205,8 @@ export const useEditorStore = create((set, get) => ({
                 ...t,
                 diskContent: sentContent,
                 dirty: t.content !== sentContent,
-                conflict: null
+                conflict: null,
+                largeFile: isLargeContent(sentContent)
               }
             : t
         )
@@ -231,6 +243,7 @@ export const useEditorStore = create((set, get) => ({
               diskContent,
               dirty: false,
               conflict: null,
+              largeFile: isLargeContent(diskContent),
               reloadVersion: (t.reloadVersion || 0) + 1
             }
           : t
@@ -272,7 +285,8 @@ export const useEditorStore = create((set, get) => ({
                   ...t,
                   diskContent: pending,
                   dirty: t.content !== pending,
-                  conflict: null
+                  conflict: null,
+                  largeFile: isLargeContent(pending)
                 }
               : t
           )

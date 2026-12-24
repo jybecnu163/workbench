@@ -3,6 +3,8 @@ import { useWorkspaceStore } from '../store/workspaceStore'
 import { useEditorStore } from '../store/editorStore'
 import { useAIStore } from '../store/aiStore'
 import { apiGet, apiPut, apiPost, apiDelete, subscribeEvents } from '../api'
+import { FILE_TREE_PAGE_SIZE, pageItems } from '../editor/large-file'
+import { buildDirStatus } from './git-status-map'
 
 const GIT_LABELS = {
   modified: 'M',
@@ -10,21 +12,6 @@ const GIT_LABELS = {
   untracked: 'U',
   deleted: 'D',
   renamed: 'R'
-}
-
-function statusForPath(statuses, filePath, isDir) {
-  if (!statuses) return ''
-  if (statuses[filePath]) return statuses[filePath]
-  if (!isDir) return ''
-  const prefix = filePath + '/'
-  const values = Object.keys(statuses)
-    .filter((p) => p.startsWith(prefix))
-    .map((p) => statuses[p])
-  if (values.includes('modified')) return 'modified'
-  if (values.includes('deleted')) return 'deleted'
-  if (values.includes('added') || values.includes('untracked')) return 'added'
-  if (values.includes('renamed')) return 'renamed'
-  return ''
 }
 
 function joinRel(dir, name) {
@@ -333,16 +320,20 @@ export default function FileTree() {
         {roots.length === 0 && (
           <div className="empty-hint">在右侧“工作目录”中添加文件夹</div>
         )}
-        {roots.map((root) => (
-          <RootNode
-            key={root.id}
-            root={root}
-            expanded={expanded}
-            setExpanded={setExpanded}
-            gitStatus={gitStatus[root.id] || {}}
-            actions={actions}
-          />
-        ))}
+        {roots.map((root) => {
+          const rootStatus = gitStatus[root.id] || {}
+          return (
+            <RootNode
+              key={root.id}
+              root={root}
+              expanded={expanded}
+              setExpanded={setExpanded}
+              gitStatus={rootStatus}
+              dirStatus={buildDirStatus(rootStatus)}
+              actions={actions}
+            />
+          )
+        })}
       </div>
       {menu && (
         <div
@@ -430,7 +421,7 @@ export default function FileTree() {
   )
 }
 
-function RootNode({ root, expanded, setExpanded, gitStatus, actions }) {
+function RootNode({ root, expanded, setExpanded, gitStatus, dirStatus, actions }) {
   const isOpen = expanded[root.id] !== false
   return (
     <div className="tree-node">
@@ -461,6 +452,7 @@ function RootNode({ root, expanded, setExpanded, gitStatus, actions }) {
           expanded={expanded}
           setExpanded={setExpanded}
           gitStatus={gitStatus}
+          dirStatus={dirStatus}
           actions={actions}
           depth={1}
         />
@@ -475,6 +467,7 @@ function DirChildren({
   expanded,
   setExpanded,
   gitStatus,
+  dirStatus,
   actions,
   depth
 }) {
@@ -483,6 +476,11 @@ function DirChildren({
   const treeVersion = useWorkspaceStore((s) => s.treeVersion)
   const key = rootId + ':' + relPath
   const items = treeCache[key]
+  const [visibleCount, setVisibleCount] = useState(FILE_TREE_PAGE_SIZE)
+
+  useEffect(() => {
+    setVisibleCount(FILE_TREE_PAGE_SIZE)
+  }, [key, treeVersion])
 
   useEffect(() => {
     if (!items) {
@@ -498,9 +496,10 @@ function DirChildren({
     )
   }
 
+  const { shown, remaining } = pageItems(items, visibleCount)
   return (
     <>
-      {items.map((item) => (
+      {shown.map((item) => (
         <TreeNode
           key={item.name}
           rootId={rootId}
@@ -509,10 +508,20 @@ function DirChildren({
           expanded={expanded}
           setExpanded={setExpanded}
           gitStatus={gitStatus}
+          dirStatus={dirStatus}
           actions={actions}
           depth={depth}
         />
       ))}
+      {remaining > 0 && (
+        <button
+          className="tree-more"
+          style={{ paddingLeft: depth * 12 + 8 }}
+          onClick={() => setVisibleCount((n) => n + FILE_TREE_PAGE_SIZE)}
+        >
+          显示更多（剩余 {remaining} 项）
+        </button>
+      )}
     </>
   )
 }
@@ -524,11 +533,15 @@ function TreeNode({
   expanded,
   setExpanded,
   gitStatus,
+  dirStatus,
   actions,
   depth
 }) {
   const fullPath = relPath ? relPath + '/' + item.name : item.name
-  const status = statusForPath(gitStatus, fullPath, item.type === 'dir')
+  const status =
+    item.type === 'dir'
+      ? dirStatus[fullPath] || ''
+      : gitStatus[fullPath] || ''
   const key = rootId + ':' + fullPath
   const isOpen = expanded[key]
   const openFile = useEditorStore((s) => s.openFile)
@@ -572,6 +585,7 @@ function TreeNode({
             expanded={expanded}
             setExpanded={setExpanded}
             gitStatus={gitStatus}
+            dirStatus={dirStatus}
             actions={actions}
             depth={depth + 1}
           />

@@ -104,8 +104,11 @@ export default function EditorArea() {
                         key={activeTab.key}
                         tab={activeTab}
                         onChange={(c) => updateContent(activeTab.key, c)}
-                        onSave={() => save(activeTab.key).catch(() => {
-                        })}
+                        onSave={() => {
+                            if (activeTab.largeFile && !activeTab.dirty) return
+                            save(activeTab.key).catch(() => {
+                            })
+                        }}
                     />
                 )
             ) : (
@@ -175,12 +178,20 @@ function CodeEditor({tab, onChange, onSave}) {
     const applyingExternalRef = useRef(false)
     const lastReloadRef = useRef(tab.reloadVersion || 0)
     const pendingJump = useEditorStore((s) => s.pendingJump)
+    const [allowLargeEdit, setAllowLargeEdit] = useState(false)
+    const readOnly = !!tab.largeFile && !allowLargeEdit
+
+    useEffect(() => {
+        setAllowLargeEdit(false)
+    }, [tab.key])
 
     useEffect(() => {
         if (!containerRef.current) return
         const view = createEditor(containerRef.current, {
             content: tab.content,
             language: tab.language,
+            large: !!tab.largeFile,
+            readOnly,
             onChange: (c) => {
                 if (!applyingExternalRef.current) onChangeRef.current(c)
             }
@@ -191,7 +202,7 @@ function CodeEditor({tab, onChange, onSave}) {
             view.destroy()
             viewRef.current = null
         }
-    }, [tab.key])
+    }, [tab.key, tab.largeFile, readOnly])
 
     useEffect(() => {
         const view = viewRef.current
@@ -239,5 +250,22 @@ function CodeEditor({tab, onChange, onSave}) {
         viewRef.current.focus()
     }, [pendingJump, tab.key])
 
-    return <div ref={containerRef} className="code-editor"/>
+    return (
+        <>
+            {tab.largeFile && (
+                <div className="large-file-banner">
+                    <span>
+                        大文件（&gt; 1MB）：
+                        {readOnly
+                            ? '已以只读精简模式打开，避免卡顿'
+                            : '已启用可编辑模式，操作可能较慢'}
+                    </span>
+                    <button onClick={() => setAllowLargeEdit((v) => !v)}>
+                        {readOnly ? '仍要编辑' : '恢复只读'}
+                    </button>
+                </div>
+            )}
+            <div ref={containerRef} className="code-editor"/>
+        </>
+    )
 }

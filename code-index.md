@@ -252,7 +252,15 @@
 | 方法                                                       | 类型 | 说明                                              |
 |----------------------------------------------------------|----|-------------------------------------------------|
 | `getLangExt(language)`                                   | 内部 | 按语言返回对应 CodeMirror 语言扩展                         |
-| `createEditor(container, {content, language, onChange})` | 导出 | 创建 `EditorView`，通过 `updateListener` 把文档变化回调给调用方 |
+| `createEditor(container, {content, language, onChange, large, readOnly})` | 导出 | 创建 `EditorView`，通过 `updateListener` 把文档变化回调给调用方；`large=true` 时跳过 `basicSetup` 与语言解析并支持只读 |
+
+### `src/editor/large-file.js` — 大文件与目录分页工具
+| 名称 | 类型 | 说明 |
+|---|---|---|
+| `LARGE_FILE_THRESHOLD` | 常量 | 大文件阈值，1MB |
+| `FILE_TREE_PAGE_SIZE` | 常量 | 目录单次渲染条目数，200 |
+| `isLargeContent(content)` | 导出 | 判断内容是否超过大文件阈值 |
+| `pageItems(items, visibleCount)` | 导出 | 返回当前页条目 `{shown, remaining}` |
 
 ---
 
@@ -322,7 +330,8 @@
 
 | 方法/组件                                      | 类型 | 说明                                                           |
 |--------------------------------------------|----|--------------------------------------------------------------|
-| `statusForPath(statuses, filePath, isDir)` | 内部 | 计算文件或目录的聚合 Git 状态                                            |
+| `buildDirStatus(statuses)`（`src/components/git-status-map.js`） | 导出 | 一次性向上聚合各级祖先目录的 Git 状态，按优先级取最高，避免逐个目录全量扫描 |
+| `DirChildren` 分页 | 组件 | 单目录按 `FILE_TREE_PAGE_SIZE=200` 分批渲染，提供「显示更多」按钮 |
 | `joinRel(dir, name)`                       | 内部 | 拼接相对路径                                                       |
 | `dirOf(relPath)`                           | 内部 | 取父目录相对路径                                                     |
 | `copyText(text)`                           | 内部 | 写入剪贴板（含 `execCommand` 回退）                                    |
@@ -391,8 +400,8 @@
 | 后端服务层   | 11  | 工作区、路径护栏、监听、Git、搜索、文件服务、终端等                     |
 | AI 模块   | 6   | 编排、通信、提示词、解析、工具、聚合出口                            |
 | 后端路由    | 8   | REST、SSE、WebSocket                              |
-| 前端入口与工具 | 4   | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js` |
+| 前端入口与工具 | 5   | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`editor/large-file.js` |
 | 前端状态管理  | 3   | `workspaceStore`、`editorStore`、`aiStore`        |
-| 前端组件    | 8   | 左侧、搜索、编辑、冲突、AI、工作目录、终端等                         |
+| 前端组件    | 8   | 左侧、搜索、编辑、冲突、AI、工作目录、终端等（含 `git-status-map.js`）      |
 
-合计 43 个 JS/JSX 源文件。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
+合计 45 个 JS/JSX 源文件。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。

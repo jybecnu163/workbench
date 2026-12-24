@@ -36,19 +36,24 @@ function getLangExt(language) {
 
 /**
  * Create a new editor instance.
+ * For large files, skip basicSetup and language parsing to avoid blocking the UI.
  * @param {HTMLElement} container - The container element for the editor.
- * @param {{ content: string, language: string, onChange: Function }} options - Configuration options for the editor.
+ * @param {{ content: string, language: string, onChange: Function, large?: boolean, readOnly?: boolean }} options - Configuration options for the editor.
  * @returns {EditorView} - The created EditorView instance.
  */
-export function createEditor(container, { content, language, onChange }) {
-  const langExt = getLangExt(language)
+export function createEditor(container, { content, language, onChange, large = false, readOnly = false }) {
+  const baseExts = large
+    ? [
+        oneDark,
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly)
+      ]
+    : [basicSetup, oneDark, getLangExt(language)]
   const view = new EditorView({
     state: EditorState.create({
       doc: content,
       extensions: [
-        basicSetup,
-        oneDark,
-        langExt,
+        ...baseExts,
         // Listener to call onChange when document changes
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {

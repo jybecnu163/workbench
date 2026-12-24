@@ -275,3 +275,4 @@ event: error          data: {"message":"..."}
 | AI 流式对话与工具     | `ai/` 模块 + Ollama + `aiStore`                                                              |
 | 本地终端           | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx`                              |
 | 路径安全与只读约束      | `path-guard.js` + 各服务与路由的统一校验                                                              |
+| 大文件与目录性能       | `editor/large-file.js`（>1MB 只读精简模式、目录 200 条分页）+ `components/git-status-map.js`（Git 状态预聚合） |
