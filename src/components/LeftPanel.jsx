@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import FileTree from './FileTree'
 import SearchPanel from './SearchPanel'
+import GitPanel from './GitPanel'
 
 /**
  * 左侧面板：在「项目目录树」与「全局搜索」之间切换。
@@ -33,8 +34,11 @@ export default function LeftPanel() {
         >
           搜索
         </button>
+        <button className={tab === 'git' ? 'active' : ''} onClick={() => setTab('git')}>
+          Git
+        </button>
       </div>
-      {tab === 'files' ? <FileTree /> : <SearchPanel />}
+      {tab === 'files' ? <FileTree /> : tab === 'search' ? <SearchPanel /> : <GitPanel />}
     </div>
   )
 }

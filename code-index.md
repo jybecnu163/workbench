@@ -100,6 +100,15 @@
 | `gitStatusForRoot(root)`      | 导出 | 2 秒短时缓存并合并并发请求；先 `rev-parse --is-inside-work-tree` 确认仓库，再以 `-c status.relativePaths=true status --porcelain=v1 -z --untracked-files=all` 解析（去 BOM、按 NUL 分割、消费 R/C 的第二个路径、忽略 `!!`）；异常返回 `{}` 且不缓存 |
 | `invalidateGitStatus(rootId)` | 导出 | 使指定工作目录的 Git 状态缓存失效，供 `watcher` 在 `file-change` 时调用                                                                                                                                                                             |
 
+### `server/git-actions.js` — Git 版本控制操作
+
+| 名称                                | 类型 | 说明                                                                      |
+| ----------------------------------- | ---- | ------------------------------------------------------------------------- |
+| `gitChanges(rootId)`                | 导出 | 解析 porcelain -z，返回 `{staged, unstaged, untracked}`                   |
+| `gitDiff(rootId, filePath, staged)` | 导出 | 查看工作区或暂存区 diff，超 200KB 截断                                    |
+| `gitStage/gitUnstage/gitRestore`    | 导出 | `add` / `reset HEAD` / `checkout --`，路径经 `resolveSafe` 校验且拒绝只读 |
+| `gitCommit(rootId, message)`        | 导出 | 提交暂存区改动                                                            |
+
 ### `server/search-service.js` — 跨文件搜索与替换
 
 使用 `fast-glob` 收集候选文件，`createReadStream + readline` 流式逐行扫描，上限 `MAX_FILE_SIZE=5MB`、`MAX_MATCHES=2000`。
@@ -266,16 +275,16 @@
 
 各模块统一导出 `register*Routes(app)` 或 `registerTerminalWs(server)` 完成挂载。
 
-| 文件           | 导出方法                       | 注册接口                                                                      |
-| -------------- | ------------------------------ | ----------------------------------------------------------------------------- |
-| `health.js`    | `registerHealthRoutes(app)`    | `GET /api/health`                                                             |
-| `git.js`       | `registerGitRoutes(app)`       | `GET /api/git/status`                                                         |
-| `workspace.js` | `registerWorkspaceRoutes(app)` | `GET /api/workspace`、`POST/PATCH/DELETE /api/workspace/roots[/:id]`          |
-| `fs.js`        | `registerFsRoutes(app)`        | `GET /api/fs/browse                                                           | tree | file | image | absolute`、`PUT/DELETE /api/fs/file`、`POST /api/fs/dir | rename | open-terminal`、`DELETE /api/fs/path` |
-| `search.js`    | `registerSearchRoutes(app)`    | `POST /api/fs/search`、`POST /api/fs/replace`                                 |
-| `events.js`    | `registerEventRoutes(app)`     | `GET /api/events`（SSE，关闭时解绑监听）                                      |
-| `ai.js`        | `registerAiRoutes(app)`        | `GET /api/ai/models`、`POST /api/ai/chat`                                     |
-| `terminal.js`  | `registerTerminalWs(server)`   | `WS /api/terminal/ws`（含内部辅助 `isLocalAddress`、`isLocalOrigin`、`send`） |
+| 文件           | 导出方法                       | 注册接口                                                                                 |
+| -------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
+| `health.js`    | `registerHealthRoutes(app)`    | `GET /api/health`                                                                        |
+| `git.js`       | `registerGitRoutes(app)`       | `GET /api/git/status`、`GET /api/git/changes`、`GET /api/git/diff`、`POST /api/git/stage | unstage | restore | commit` |
+| `workspace.js` | `registerWorkspaceRoutes(app)` | `GET /api/workspace`、`POST/PATCH/DELETE /api/workspace/roots[/:id]`                     |
+| `fs.js`        | `registerFsRoutes(app)`        | `GET /api/fs/browse                                                                      | tree    | file    | image   | absolute`、`PUT/DELETE /api/fs/file`、`POST /api/fs/dir | rename | open-terminal`、`DELETE /api/fs/path` |
+| `search.js`    | `registerSearchRoutes(app)`    | `POST /api/fs/search`、`POST /api/fs/replace`                                            |
+| `events.js`    | `registerEventRoutes(app)`     | `GET /api/events`（SSE，关闭时解绑监听）                                                 |
+| `ai.js`        | `registerAiRoutes(app)`        | `GET /api/ai/models`、`POST /api/ai/chat`                                                |
+| `terminal.js`  | `registerTerminalWs(server)`   | `WS /api/terminal/ws`（含内部辅助 `isLocalAddress`、`isLocalOrigin`、`send`）            |
 
 ---
 
@@ -419,6 +428,10 @@
 | `RootNode(...)`                                                  | 组件 | 根节点行与展开控制                                                                      |
 | `DirChildren(...)`                                               | 组件 | 按 `treeCache` 与 `treeVersion` 懒加载并渲染目录子项                                    |
 | `TreeNode(...)`                                                  | 组件 | 文件/目录行，处理单击打开、双击附加 AI、右键菜单与 Git 标记                             |
+
+### `GitPanel.jsx` — Git 变更与提交面板
+
+`GitPanel()`：按根目录展示已暂存/未暂存/未跟踪变更，点击文件查看 diff，支持暂存、取消暂存、丢弃改动与提交，操作后刷新目录树与 Git 状态着色。
 
 ### `SearchPanel.jsx` — 全局搜索与替换
 

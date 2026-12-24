@@ -1580,3 +1580,140 @@ body {
 .toast-success {
   border-left-color: #6a9955;
 }
+
+.git-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.git-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #3c3f41;
+}
+.git-toolbar select {
+  flex: 1;
+  background: #3c3f41;
+  color: #d4d4d8;
+  border: 1px solid #55585c;
+  border-radius: 3px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.git-count {
+  color: #8b8f96;
+  font-size: 11px;
+}
+.git-change-list {
+  flex: 1;
+  overflow: auto;
+  min-height: 80px;
+}
+.git-group-title {
+  padding: 4px 10px;
+  background: #2b2d30;
+  color: #8b8f96;
+  font-size: 11px;
+}
+.git-change-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.git-change-item:hover {
+  background: #2b2d30;
+}
+.git-change-status {
+  color: #e5c07b;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  width: 18px;
+}
+.git-change-path {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.git-change-path:hover {
+  color: #6b9cff;
+}
+.git-change-actions {
+  display: flex;
+  gap: 2px;
+}
+.git-change-actions button {
+  background: #3c3f41;
+  border: none;
+  color: #d4d4d8;
+  border-radius: 3px;
+  padding: 1px 5px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.git-change-actions button:hover {
+  background: #4f8cff;
+}
+.git-empty {
+  padding: 12px;
+  color: #6b6f76;
+  font-size: 12px;
+}
+.git-diff-box {
+  border-top: 1px solid #3c3f41;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+}
+.git-diff-title {
+  padding: 4px 8px;
+  background: #2b2d30;
+  font-size: 11px;
+  color: #a0a0a8;
+}
+.git-diff-content {
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  background: #1e1f22;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.git-commit-box {
+  padding: 6px 8px;
+  border-top: 1px solid #3c3f41;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.git-commit-box textarea {
+  background: #1e1f22;
+  color: #d4d4d8;
+  border: 1px solid #3c3f41;
+  border-radius: 3px;
+  padding: 5px;
+  resize: none;
+  font-size: 12px;
+}
+.git-commit-box button {
+  background: #4f8cff;
+  border: none;
+  color: #fff;
+  border-radius: 3px;
+  padding: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.git-commit-box button:disabled {
+  background: #3c3f41;
+  color: #6b6f76;
+  cursor: not-allowed;
+}
