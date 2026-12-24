@@ -8,16 +8,22 @@ const originalCwd = process.cwd()
 let tmp
 let rootId
 let searchFiles
+let buildMatcher
+let replaceOne
+let replaceAll
+let addRoot
 
 before(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wb-search-'))
   process.chdir(tmp)
-  const { addRoot } = await import('../server/workspace.js')
+  ;({ addRoot } = await import('../server/workspace.js'))
   const root = await addRoot({ path: tmp })
   rootId = root.id
   await fs.writeFile(path.join(tmp, 'a.txt'), 'hello world\nfoo bar\n')
   await fs.writeFile(path.join(tmp, 'b.txt'), 'hello again\n')
-  ;({ searchFiles } = await import('../server/search-service.js'))
+  ;({ searchFiles, buildMatcher, replaceOne, replaceAll } = await import(
+    '../server/search-service.js'
+  ))
 })
 
 after(async () => {
@@ -61,5 +67,51 @@ describe('searchFiles 上限与中止', () => {
     const res = await searchFiles({ query: '[', regex: true, roots: [rootId] })
     assert.equal(res.files.length, 0)
     assert.equal(res.totalMatches, 0)
+  })
+})
+
+describe('buildMatcher 选项组合', () => {
+  it('支持大小写、全词与正则', () => {
+    assert.equal(buildMatcher({ query: 'hello' }).test('HELLO'), true)
+    assert.equal(buildMatcher({ query: 'hello', caseSensitive: true }).test('HELLO'), false)
+    assert.equal(buildMatcher({ query: 'foo', wholeWord: true }).test('foobar'), false)
+    assert.equal(buildMatcher({ query: 'foo', wholeWord: true }).test('a foo b'), true)
+    assert.equal(buildMatcher({ query: 'h.llo', regex: true }).test('hello'), true)
+    assert.equal(buildMatcher({ query: '[', regex: true }), null)
+  })
+})
+
+describe('replaceOne / replaceAll', () => {
+  it('replaceOne 保留 $1 捕获组', async () => {
+    await fs.writeFile(path.join(tmp, 'cap.txt'), 'foo=123\n')
+    const res = await replaceOne({
+      rootId,
+      path: 'cap.txt',
+      line: 1,
+      column: 0,
+      query: 'foo=(\\d+)',
+      regex: true,
+      replacement: 'bar=$1'
+    })
+    assert.equal(res.replaced, 1)
+    assert.equal(await fs.readFile(path.join(tmp, 'cap.txt'), 'utf-8'), 'bar=123\n')
+  })
+
+  it('replaceAll 跳过只读根目录', async () => {
+    const roDir = path.join(tmp, 'ro')
+    await fs.mkdir(roDir, { recursive: true })
+    await fs.writeFile(path.join(roDir, 'x.txt'), 'hello\n')
+    const roRoot = await addRoot({ path: roDir, readOnly: true })
+    await fs.writeFile(path.join(tmp, 'rw.txt'), 'hello\n')
+    const res = await replaceAll({
+      query: 'hello',
+      replacement: 'hi',
+      glob: 'rw.txt',
+      roots: [rootId, roRoot.id]
+    })
+    assert.equal(res.filesChanged, 1)
+    assert.equal(res.replacements, 1)
+    assert.equal(await fs.readFile(path.join(tmp, 'rw.txt'), 'utf-8'), 'hi\n')
+    assert.equal(await fs.readFile(path.join(roDir, 'x.txt'), 'utf-8'), 'hello\n')
   })
 })

@@ -195,9 +195,10 @@ export const useEditorStore = create((set, get) => ({
       const latest = get().tabs.find((t) => t.key === key)
       if (!latest) return { ok: true }
       // 兜底清理：避免 SSE 事件丢失时 pendingSaves 长期残留
-      setTimeout(() => {
+      const fallbackTimer = setTimeout(() => {
         if (pendingSaves.get(key) === sentContent) pendingSaves.delete(key)
       }, 5000)
+      fallbackTimer?.unref?.()
       set((s) => ({
         tabs: s.tabs.map((t) =>
           t.key === key

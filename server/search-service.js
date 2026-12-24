@@ -298,7 +298,7 @@ export async function replaceAll(params) {
     const roots = Array.isArray(params.roots) && params.roots.length
         ? workspace.roots.filter((r) => params.roots.includes(r.id))
         : workspace.roots
-    const candidates = await collectFiles(roots, params.glob)
+    const { files: candidates } = await collectFiles(roots, params.glob)
     const replacement = params.replacement == null ? '' : String(params.replacement)
     let filesChanged = 0
     let replacements = 0
