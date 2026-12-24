@@ -1351,6 +1351,54 @@ body {
 .ai-proposal-actions button.primary:hover {
   background: #3d7ae8;
 }
+.ai-proposal-actions button:disabled {
+  background: #3c3f41;
+  color: #6b6f76;
+  cursor: not-allowed;
+}
+.ai-proposal-toolbar {
+  font-size: 11px;
+  color: #b8b8c0;
+}
+.ai-proposal-toolbar label,
+.ai-hunk-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.ai-proposal-hunks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-proposal-hunk {
+  border: 1px solid #3c3f41;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.ai-hunk-header {
+  background: #2b2d30;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: #a0a0a8;
+}
+.diff-add {
+  color: #6a9955;
+}
+.diff-del {
+  color: #f14c4c;
+}
+.diff-line {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.diff-line.diff-add {
+  background: rgba(106, 153, 85, 0.16);
+}
+.diff-line.diff-del {
+  background: rgba(241, 76, 76, 0.14);
+}
 
 .conflict-backdrop {
   position: fixed;

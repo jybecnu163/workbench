@@ -12,7 +12,8 @@
  * @typedef {{attachedFiles?: AttachedFile[]}} ToolContext
  */
 import { deleteFile, listDir, readFile, readFileSlice, writeFile } from '../fs-service.js'
-import { buildDiff, createProposal } from './proposals.js'
+import { createProposal } from './proposals.js'
+import { computeDiffHunks, buildDiff } from './diff.js'
 import { markAiWrite } from './write-source.js'
 
 /** 暴露给 Ollama 的函数签名（JSON Schema 描述） */
@@ -230,42 +231,46 @@ export async function applyToolDirect(name, args, roots, context) {
 }
 
 /**
- * 判断写操作是否为破坏性操作，若是则生成待确认提案。
+ * 为写操作生成带分块 diff 的待确认提案，不直接落盘。
  * @returns {Promise<Object|null>} 提案对象或 null
  */
-async function destructiveProposal(name, args, root, relPath) {
-    if (name !== 'delete_file' && name !== 'write_file') return null
+async function writeProposal(name, args, root, relPath) {
+    if (!['delete_file', 'write_file', 'patch_file'].includes(name)) return null
     let current = ''
     try {
         current = await readFile(root.id, relPath)
     } catch {}
+    let after = ''
+    let reason = ''
     if (name === 'delete_file') {
-        return createProposal({
-            name,
-            args,
-            rootId: root.id,
-            relPath,
-            reason: '删除文件',
-            diff: buildDiff(current, ''),
-        })
+        reason = '删除文件'
+    } else if (name === 'write_file') {
+        if (typeof args.content !== 'string') return null
+        after = args.content
+        reason = '写入文件'
+    } else {
+        if (typeof args.find !== 'string' || !args.find || typeof args.replace !== 'string') return null
+        const first = current.indexOf(args.find)
+        if (first === -1 || current.indexOf(args.find, first + 1) !== -1) return null
+        after = current.slice(0, first) + args.replace + current.slice(first + args.find.length)
+        reason = '修改文件'
     }
-    // 大幅覆盖：原文件超过 200 字符且新内容不足 30%，或删除超过一半内容
-    if (typeof args.content === 'string' && current.length > 200 && args.content.length < current.length * 0.5) {
-        return createProposal({
-            name,
-            args,
-            rootId: root.id,
-            relPath,
-            reason: '大幅覆盖文件（内容显著减少）',
-            diff: buildDiff(current, args.content),
-        })
-    }
-    return null
+    const hunks = computeDiffHunks(current, after)
+    return createProposal({
+        name,
+        args,
+        rootId: root.id,
+        relPath,
+        reason,
+        diff: buildDiff(current, after),
+        hunks,
+        before: current,
+    })
 }
 
 /**
  * 执行一个工具调用，统一返回 {ok, ...} 结构。
- * 破坏性操作（delete_file / 大幅覆盖）不直接落盘，返回 pendingProposal 交给用户确认。
+ * 写操作（write_file / patch_file / delete_file）不直接落盘，返回 pendingProposal 供用户逐块确认。
  * @param {string} name 工具名
  * @param {ToolArgs} args 工具参数
  * @param {AuthRoot[]} roots 已授权工作目录
@@ -279,8 +284,8 @@ export async function executeTool(name, args, roots, context) {
         return { ok: false, rootId: root.id, path: relPath, error: '该工作目录为只读' }
     }
     try {
-        if (relPath && (name === 'delete_file' || name === 'write_file')) {
-            const proposal = await destructiveProposal(name, args, root, relPath)
+        if (relPath && (name === 'delete_file' || name === 'write_file' || name === 'patch_file')) {
+            const proposal = await writeProposal(name, args, root, relPath)
             if (proposal) {
                 return {
                     ok: false,

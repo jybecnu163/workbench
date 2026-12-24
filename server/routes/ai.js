@@ -31,7 +31,7 @@ export function registerAiRoutes(app) {
     /** 批准并待确认提案（重新校验授权与只读约束后执行） */
     app.post('/api/ai/proposals/:id/approve', async (req, res) => {
         try {
-            const result = await approveProposal(req.params.id, req.body?.context)
+            const result = await approveProposal(req.params.id, req.body?.context, req.body?.selectedHunkIds)
             if (!result.ok && /不存在|未授权|只读/.test(result.error || '')) {
                 return res.status(400).json(result)
             }

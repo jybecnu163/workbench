@@ -237,12 +237,28 @@
 
 ### `server/ai/tools.js` — 工具定义与执行
 
-| 名称                                        | 类型 | 说明                                                                                       |
-| ------------------------------------------- | ---- | ------------------------------------------------------------------------------------------ |
-| `TOOLS`                                     | 常量 | 暴露给 Ollama 的函数签名（`list_dir`/`read_file`/`write_file`/`patch_file`/`delete_file`） |
-| `actionLabel(name, args)`                   | 导出 | 生成工具调用的中文简短说明                                                                 |
-| `resolveTarget(args, roots, attachedFiles)` | 导出 | 根据附件与授权根目录推断省略的 `rootId`/`path`                                             |
-| `executeTool(name, args, roots, context)`   | 导出 | 执行工具调用并返回 `{ok, ...}`；检查只读目录与防误删（新内容远小于原文件时拒绝）           |
+| 名称                                        | 类型 | 说明                                                                                                                  |
+| ------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------- |
+| `TOOLS`                                     | 常量 | 暴露给 Ollama 的函数签名（`list_dir`/`read_file`/`write_file`/`patch_file`/`delete_file`）                            |
+| `actionLabel(name, args)`                   | 导出 | 生成工具调用的中文简短说明                                                                                            |
+| `resolveTarget(args, roots, attachedFiles)` | 导出 | 根据附件与授权根目录推断省略的 `rootId`/`path`                                                                        |
+| `executeTool(name, args, roots, context)`   | 导出 | 执行工具调用并返回 `{ok, ...}`；写操作（`write_file`/`patch_file`/`delete_file`）先生成带分块 diff 的提案，不直接落盘 |
+
+### `server/ai/diff.js` — 行级 diff 分块与部分应用
+
+| 名称                                     | 类型 | 说明                                             |
+| ---------------------------------------- | ---- | ------------------------------------------------ |
+| `computeDiffHunks(before, after, ctx=3)` | 导出 | LCS 行级编辑序列按上下文分组为可逐块选择的 hunks |
+| `applySelectedHunks(before, hunks, ids)` | 导出 | 从后往前仅应用选中分块，合成新文件内容           |
+| `buildDiff(before, after)`               | 导出 | 生成最多 60 行的文本 diff 摘要                   |
+
+### `server/ai/proposals.js` — 待确认写盘提案
+
+| 名称                                        | 类型 | 说明                                                                       |
+| ------------------------------------------- | ---- | -------------------------------------------------------------------------- |
+| `createProposal({...})`                     | 导出 | 创建含 `hunks`/`before`/`diff` 的提案，TTL 10 分钟                         |
+| `approveProposal(id, context, selectedIds)` | 导出 | 写盘前重新比对磁盘内容防止覆盖人工改动，仅应用选中的 hunks，否则执行原工具 |
+| `discardProposal(id)`                       | 导出 | 丢弃提案                                                                   |
 
 ---
 
@@ -432,6 +448,10 @@
 | `lineDiff(localText, diskText)`    | 内部 | 基于 LCS 计算行级差异，超大文件退化为整体替换展示             |
 | `collapseContext(rows, context=3)` | 内部 | 折叠连续未变更行，仅保留变更上下文                            |
 | `ConflictDialog()`                 | 组件 | 展示「覆盖磁盘 / 放弃本地 / 查看差异」三种处理方式及行级 diff |
+
+### `ProposalDialog.jsx` — AI 写盘提案分块确认
+
+`ProposalDialog({proposals, onApprove, onDiscard})`：逐块渲染 `hunks` 的增删行与统计，支持逐块勾选、全选/全不选，仅把选中分块 ID 传给 `approveProposal`。
 
 ### `AIPanel.jsx` — AI 对话面板
 

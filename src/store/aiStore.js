@@ -43,10 +43,13 @@ export const useAIStore = create((set, get) => ({
   },
 
   // 批准并执行一个提案，结果作为工具消息追加到对话
-  async approveProposal(id, context) {
+  async approveProposal(id, context, selectedHunkIds) {
     set({ status: '正在执行确认的操作…' })
     try {
-      const res = await apiPost('/ai/proposals/' + encodeURIComponent(id) + '/approve', { context })
+      const res = await apiPost('/ai/proposals/' + encodeURIComponent(id) + '/approve', {
+        context,
+        selectedHunkIds,
+      })
       set(s => ({
         proposals: s.proposals.filter(p => p.id !== id),
         messages: [

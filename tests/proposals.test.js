@@ -70,7 +70,7 @@ describe('AI 破坏性操作确认提案', () => {
     assert.equal((await approveProposal(res.proposal.id, {})).ok, false)
   })
 
-  it('普通小幅修改直接执行，不生成提案', async () => {
+  it('普通小幅修改也先生成带 diff 分块的提案，审批后才落盘', async () => {
     await fs.writeFile(path.join(root, 'small.txt'), 'hello')
     const { getWorkspace } = await import('../server/workspace.js')
     const roots = (await getWorkspace()).roots
@@ -80,8 +80,15 @@ describe('AI 破坏性操作确认提案', () => {
       roots,
       {}
     )
-    assert.equal(res.ok, true)
-    assert.equal(res.pendingProposal, undefined)
+    assert.equal(res.pendingProposal, true)
+    assert.ok(res.proposal.hunks.length >= 1)
+    assert.equal(await fs.readFile(path.join(root, 'small.txt'), 'utf-8'), 'hello')
+    const approved = await approveProposal(
+      res.proposal.id,
+      {},
+      res.proposal.hunks.map(h => h.id)
+    )
+    assert.equal(approved.ok, true)
     assert.equal(await fs.readFile(path.join(root, 'small.txt'), 'utf-8'), 'hello world')
   })
 

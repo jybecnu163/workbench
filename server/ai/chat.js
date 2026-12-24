@@ -271,5 +271,6 @@ function proposalPayload(p) {
         reason: p.reason,
         summary: p.summary,
         diff: p.diff,
+        hunks: p.hunks || [],
     }
 }

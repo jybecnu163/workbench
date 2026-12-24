@@ -3,6 +3,7 @@ import { useAIStore } from '../store/aiStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import { useEditorStore } from '../store/editorStore'
 import WorkspaceRootsPanel from './WorkspaceRootsPanel'
+import ProposalDialog from './ProposalDialog'
 
 const formatSize = bytes => {
   if (!bytes) return ''
@@ -120,23 +121,11 @@ export default function AIPanel() {
               </div>
             ))}
           </div>
-          {proposals.length > 0 && (
-            <div className="ai-proposals">
-              {proposals.map(p => (
-                <div key={p.id} className="ai-proposal">
-                  <div className="ai-proposal-title">⚠ 需要确认：{p.reason || p.name}</div>
-                  <div className="ai-proposal-path">{p.summary || p.rootId + ':' + p.relPath}</div>
-                  {p.diff && <pre className="ai-proposal-diff">{p.diff}</pre>}
-                  <div className="ai-proposal-actions">
-                    <button className="primary" onClick={() => approveProposal(p.id, buildContext())}>
-                      确认执行
-                    </button>
-                    <button onClick={() => discardProposal(p.id)}>取消</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <ProposalDialog
+            proposals={proposals}
+            onApprove={(id, selectedHunkIds) => approveProposal(id, buildContext(), selectedHunkIds)}
+            onDiscard={discardProposal}
+          />
           <div className="chat-input-area">
             {attachedFiles.length > 0 && (
               <div className="attached-files">
