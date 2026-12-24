@@ -9,6 +9,7 @@ import CommandPalette from './components/CommandPalette'
 import { buildCommands } from './components/commands'
 import { useWorkspaceStore } from './store/workspaceStore'
 import { useEditorStore } from './store/editorStore'
+import { useThemeStore } from './store/themeStore'
 import { subscribeEvents } from './api'
 
 // App component that manages the layout and functionality of the workbench
@@ -17,6 +18,8 @@ export default function App() {
   const roots = useWorkspaceStore(s => s.roots)
   const workspaces = useWorkspaceStore(s => s.workspaces)
   const switchWorkspace = useWorkspaceStore(s => s.switchWorkspace)
+  const theme = useThemeStore(s => s.theme)
+  const toggleTheme = useThemeStore(s => s.toggle)
   const leftRef = useRef(null)
   const rightRef = useRef(null)
   const terminalRef = useRef(null)
@@ -147,10 +150,11 @@ export default function App() {
         newTerminal: () => emitTerminalCommand('new'),
         splitTerminal: () => emitTerminalCommand('split'),
         showHelp: () => setPalette({ open: true, mode: 'help' }),
+        toggleTheme,
         workspaces,
         switchWorkspace: id => switchWorkspace(id).catch(() => {}),
       }),
-    [workspaces, switchWorkspace]
+    [workspaces, switchWorkspace, toggleTheme]
   )
 
   // Render the workbench layout
@@ -162,6 +166,12 @@ export default function App() {
         </button>
         <div className="app-title">Local Workbench</div>
         <div className="spacer" />
+        <button onClick={() => setPalette({ open: true, mode: 'commands' })} title="命令面板 (Ctrl+P)">
+          命令
+        </button>
+        <button onClick={toggleTheme} title={theme === 'dark' ? '切换浅色主题' : '切换深色主题'}>
+          {theme === 'dark' ? '☀' : '☾'}
+        </button>
         <button onClick={toggleTerminal} title="切换终端 (Ctrl+`)">
           终端
         </button>

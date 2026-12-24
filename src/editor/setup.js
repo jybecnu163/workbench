@@ -3,6 +3,7 @@ import { basicSetup } from 'codemirror'
 import { EditorView } from '@codemirror/view'
 import { EditorState } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
+import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { javascript } from '@codemirror/lang-javascript'
 import { json } from '@codemirror/lang-json'
 import { markdown } from '@codemirror/lang-markdown'
@@ -38,13 +39,29 @@ function getLangExt(language) {
  * Create a new editor instance.
  * For large files, skip basicSetup and language parsing to avoid blocking the UI.
  * @param {HTMLElement} container - The container element for the editor.
- * @param {{ content: string, language: string, onChange: Function, large?: boolean, readOnly?: boolean }} options - Configuration options for the editor.
+ * @param {{ content: string, language: string, onChange: Function, large?: boolean, readOnly?: boolean, theme?: string }} options - Configuration options for the editor.
  * @returns {EditorView} - The created EditorView instance.
  */
-export function createEditor(container, { content, language, onChange, large = false, readOnly = false }) {
+export function createEditor(
+  container,
+  { content, language, onChange, large = false, readOnly = false, theme = 'dark' }
+) {
+  const themeExt =
+    theme === 'light'
+      ? [
+          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+          EditorView.theme({
+            '&': { backgroundColor: '#ffffff', color: '#24272b' },
+            '.cm-gutters': { backgroundColor: '#f3f4f6', color: '#5c636e' },
+            '.cm-activeLine': { backgroundColor: '#eef0f3' },
+            '.cm-activeLineGutter': { backgroundColor: '#e5e7eb' },
+            '.cm-content': { caretColor: '#2563eb' },
+          }),
+        ]
+      : [oneDark]
   const baseExts = large
-    ? [oneDark, EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
-    : [basicSetup, oneDark, getLangExt(language)]
+    ? [...themeExt, EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]
+    : [basicSetup, ...themeExt, getLangExt(language)]
   const view = new EditorView({
     state: EditorState.create({
       doc: content,

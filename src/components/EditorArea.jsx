@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { EditorView } from '@codemirror/view'
 import { ChangeSet } from '@codemirror/state'
 import { useEditorStore } from '../store/editorStore'
+import { useThemeStore } from '../store/themeStore'
 import { createEditor } from '../editor/setup'
 import { minimalChanges } from '../editor/diff.js'
 import ConflictDialog from './ConflictDialog'
@@ -170,6 +171,7 @@ function CodeEditor({ tab, onChange, onSave }) {
   const lastReloadRef = useRef(tab.reloadVersion || 0)
   const pendingJump = useEditorStore(s => s.pendingJump)
   const [allowLargeEdit, setAllowLargeEdit] = useState(false)
+  const theme = useThemeStore(s => s.theme)
   const readOnly = !!tab.largeFile && !allowLargeEdit
 
   useEffect(() => {
@@ -183,6 +185,7 @@ function CodeEditor({ tab, onChange, onSave }) {
       language: tab.language,
       large: !!tab.largeFile,
       readOnly,
+      theme,
       onChange: c => {
         if (!applyingExternalRef.current) onChangeRef.current(c)
       },
@@ -193,7 +196,7 @@ function CodeEditor({ tab, onChange, onSave }) {
       view.destroy()
       viewRef.current = null
     }
-  }, [tab.key, tab.largeFile, readOnly])
+  }, [tab.key, tab.largeFile, readOnly, theme])
 
   useEffect(() => {
     const view = viewRef.current

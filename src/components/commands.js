@@ -61,6 +61,9 @@ export function buildCommands(actions) {
     { id: 'terminal.new', title: '新建终端会话', category: '终端', run: actions.newTerminal },
     { id: 'terminal.split', title: '切换终端分屏', category: '终端', run: actions.splitTerminal },
     { id: 'help.shortcuts', title: '查看快捷键帮助', category: '帮助', keys: '?', run: actions.showHelp },
+    ...(actions.toggleTheme
+      ? [{ id: 'view.theme', title: '切换深色/浅色主题', category: '视图', run: actions.toggleTheme }]
+      : []),
     ...(actions.workspaces || []).map(w => ({
       id: 'workspace.' + w.id,
       title: '切换工作区：' + w.name,

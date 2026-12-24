@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import TerminalSession from './TerminalSession'
 import { addSession, ensureSplit, removeSession } from './terminalSessions'
+import { useThemeStore } from '../store/themeStore'
 
 const STATUS_LABEL = {
   connecting: '连接中',
@@ -17,6 +18,7 @@ export default function TerminalPanel({ collapsed, onToggle }) {
   const [cwds, setCwds] = useState({})
   const [restartKeys, setRestartKeys] = useState({})
   const [clearSignals, setClearSignals] = useState({})
+  const theme = useThemeStore(s => s.theme)
 
   const handleStatus = useCallback((id, status) => {
     setStatuses(prev => (prev[id] === status ? prev : { ...prev, [id]: status }))
@@ -78,6 +80,7 @@ export default function TerminalPanel({ collapsed, onToggle }) {
       key={id}
       sessionId={id}
       visible={!collapsed}
+      theme={theme}
       restartKey={restartKeys[id] || 0}
       clearSignal={clearSignals[id] || 0}
       onCwd={handleCwd}

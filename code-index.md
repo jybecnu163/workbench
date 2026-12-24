@@ -389,6 +389,10 @@
 | `notify(type, message)` | 导出   | 供非 React 模块派发 `workbench:notify` 事件                                    |
 | `initToastBridge()`     | 导出   | 监听 `workbench:notify` 并写入 toastStore，幂等安装                            |
 
+### `src/store/themeStore.js` — 主题偏好
+
+`getInitialTheme()` 从 localStorage 读取（默认 `dark`），`setTheme()`/`toggle()` 持久化并同步 `document.documentElement.dataset.theme` 与 `workbench:theme-change` 事件；`src/styles.css` 以 CSS 变量定义深浅两套配色，CodeMirror 与 xterm 按主题同步。
+
 ### `src/store/aiStore.js` — AI 对话状态
 
 状态：`messages`、`streaming`、`status`、`models`、`model`、`modelsError`、`loadingModels`、`panelTab`、`attachedFiles`。

@@ -38,7 +38,61 @@ export function extractCwd(data, carry) {
  * 单个终端会话：独立 xterm 实例与 WebSocket/PTY 连接。
  * visible=false（面板折叠）时保持连接，仅跳过 fit。
  */
-export default function TerminalSession({ sessionId, visible, restartKey = 0, clearSignal = 0, onCwd, onStatus }) {
+const DARK_THEME = {
+  background: '#1e1f22',
+  foreground: '#d4d4d8',
+  cursor: '#4f8cff',
+  selectionBackground: '#2d3a4f',
+  black: '#2b2d30',
+  red: '#f14c4c',
+  green: '#6a9955',
+  yellow: '#d7ba7d',
+  blue: '#4f8cff',
+  magenta: '#c586c0',
+  cyan: '#4fc1ff',
+  white: '#e8e8ea',
+  brightBlack: '#6b6f76',
+  brightRed: '#ff8a8a',
+  brightGreen: '#a8e08e',
+  brightYellow: '#ffe07a',
+  brightBlue: '#7eb0ff',
+  brightMagenta: '#dfa6db',
+  brightCyan: '#8ad9ff',
+  brightWhite: '#ffffff',
+}
+
+const LIGHT_THEME = {
+  background: '#ffffff',
+  foreground: '#24272b',
+  cursor: '#2563eb',
+  selectionBackground: '#dbeafe',
+  black: '#e5e7eb',
+  red: '#d93025',
+  green: '#15803d',
+  yellow: '#b45309',
+  blue: '#2563eb',
+  magenta: '#9333ea',
+  cyan: '#0891b2',
+  white: '#111418',
+  brightBlack: '#6b7280',
+  brightRed: '#ef4444',
+  brightGreen: '#16a34a',
+  brightYellow: '#d97706',
+  brightBlue: '#3b82f6',
+  brightMagenta: '#a855f7',
+  brightCyan: '#06b6d4',
+  brightWhite: '#1f2937',
+}
+
+export default function TerminalSession({
+  sessionId,
+  visible,
+  theme = 'dark',
+  restartKey = 0,
+  clearSignal = 0,
+  onCwd,
+  onStatus,
+}) {
   const containerRef = useRef(null)
   const termRef = useRef(null)
   const fitRef = useRef(null)
@@ -58,28 +112,7 @@ export default function TerminalSession({ sessionId, visible, restartKey = 0, cl
       cursorBlink: true,
       scrollback: 5000,
       allowProposedApi: true,
-      theme: {
-        background: '#1e1f22',
-        foreground: '#d4d4d8',
-        cursor: '#4f8cff',
-        selectionBackground: '#2d3a4f',
-        black: '#2b2d30',
-        red: '#f14c4c',
-        green: '#6a9955',
-        yellow: '#d7ba7d',
-        blue: '#4f8cff',
-        magenta: '#c586c0',
-        cyan: '#4fc1ff',
-        white: '#e8e8ea',
-        brightBlack: '#6b6f76',
-        brightRed: '#ff8a8a',
-        brightGreen: '#a8e08e',
-        brightYellow: '#ffe07a',
-        brightBlue: '#7eb0ff',
-        brightMagenta: '#dfa6db',
-        brightCyan: '#8ad9ff',
-        brightWhite: '#ffffff',
-      },
+      theme: theme === 'light' ? LIGHT_THEME : DARK_THEME,
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -177,6 +210,12 @@ export default function TerminalSession({ sessionId, visible, restartKey = 0, cl
       fitRef.current = null
     }
   }, [sessionId, restartKey])
+
+  useEffect(() => {
+    if (termRef.current) {
+      termRef.current.options.theme = theme === 'light' ? LIGHT_THEME : DARK_THEME
+    }
+  }, [theme])
 
   useEffect(() => {
     if (clearSignal) termRef.current?.clear()
