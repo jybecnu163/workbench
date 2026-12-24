@@ -2,9 +2,17 @@
  * Ollama 通信层。
  * 负责获取模型列表，以及以 SSE 方式把模型输出转发给前端。
  */
-import { OLLAMA_HOST } from '../config.js'
+import { OLLAMA_HOST, OLLAMA_TIMEOUT_MS } from '../config.js'
 import { TOOLS } from './tools.js'
 import { parseTextToolCalls } from './parsers.js'
+
+/** 客户端中止或超时导致的中断 */
+export class AbortError extends Error {
+    constructor(message = '生成已中止') {
+        super(message)
+        this.code = 'ABORTED'
+    }
+}
 
 /**
  * 初始化 SSE 响应并返回事件发送函数。
@@ -55,21 +63,30 @@ export async function listModels() {
  * @param {Array} conversation 完整消息历史
  * @param {string} model 模型名
  * @param {Function} send SSE 发送函数
+ * @param {Function} [isAborted] 中止检查回调
  * @returns {Promise<{content: string, toolCalls: Array}>} 本轮文本与工具调用
  */
-export async function streamOnce(conversation, model, send) {
-    const response = await fetch(OLLAMA_HOST + '/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            model,
-            messages: conversation,
-            tools: TOOLS,
-            stream: true,
-            // 提高上下文窗口，避免附件预览 + 系统提示超限
-            options: { num_ctx: 8192 },
-        }),
-    })
+export async function streamOnce(conversation, model, send, isAborted) {
+    if (isAborted?.()) throw new AbortError()
+    let response
+    try {
+        response = await fetch(OLLAMA_HOST + '/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
+            body: JSON.stringify({
+                model,
+                messages: conversation,
+                tools: TOOLS,
+                stream: true,
+                // 提高上下文窗口，避免附件预览 + 系统提示超限
+                options: { num_ctx: 8192 },
+            }),
+        })
+    } catch (e) {
+        if (e?.name === 'TimeoutError') throw new AbortError('Ollama 请求超时，请重试')
+        throw e
+    }
     if (!response.ok) {
         const text = await response.text()
         throw new Error('Ollama API error: ' + response.status + ' ' + text)
@@ -115,7 +132,18 @@ export async function streamOnce(conversation, model, send) {
     }
 
     while (!finished) {
-        const { done, value } = await reader.read()
+        if (isAborted?.()) {
+            await reader.cancel().catch(() => {})
+            throw new AbortError()
+        }
+        let chunk
+        try {
+            chunk = await reader.read()
+        } catch (e) {
+            if (e?.name === 'TimeoutError') throw new AbortError('Ollama 请求超时，请重试')
+            throw e
+        }
+        const { done, value } = chunk
         if (done) break
         buffer += decoder.decode(value, { stream: true })
         const lines = buffer.split('\n')
@@ -126,6 +154,10 @@ export async function streamOnce(conversation, model, send) {
                 break
             }
         }
+    }
+    if (isAborted?.()) {
+        await reader.cancel().catch(() => {})
+        throw new AbortError()
     }
     if (buffer.trim()) handleLine(buffer)
 

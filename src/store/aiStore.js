@@ -4,6 +4,8 @@ import { create } from 'zustand'
 // 导入自定义的 API 函数
 import { streamChat, apiGet, apiPost } from '../api.js'
 
+let activeController = null
+
 // 定义存储模型的键名
 const MODEL_KEY = 'workbench.ai.model'
 // 定义存储对话历史的键名
@@ -132,8 +134,20 @@ export const useAIStore = create((set, get) => ({
     set({ model: name })
   },
 
+  // 中止当前正在进行的生成与工具循环
+  stop() {
+    if (activeController) {
+      activeController.abort()
+      activeController = null
+      set({ streaming: false, status: '已停止生成' })
+    }
+  },
+
   // 发送消息到 AI 进行处理
   async send(content, context) {
+    if (activeController) activeController.abort()
+    const controller = new AbortController()
+    activeController = controller
     const userMsg = { role: 'user', content }
     const suffix = Date.now() + '_' + Math.random().toString(36).slice(2)
     const assistantId = 'a_' + suffix
@@ -211,8 +225,25 @@ export const useAIStore = create((set, get) => ({
             status: '有操作需要确认',
           }))
         },
-        onDone: () => set({ streaming: false, status: '' }),
+        signal: controller.signal,
+        onAbort: () => {
+          if (activeController === controller) activeController = null
+          set(s => {
+            if (!s.streaming) return s
+            const msgs = [...s.messages]
+            const idx = findAssistant(msgs)
+            if (idx !== -1 && !msgs[idx].content) {
+              msgs.splice(idx, 1)
+            }
+            return { messages: msgs, streaming: false, status: '已停止生成' }
+          })
+        },
+        onDone: () => {
+          if (activeController === controller) activeController = null
+          set({ streaming: false, status: '' })
+        },
         onError: e => {
+          if (activeController === controller) activeController = null
           set(s => {
             const msgs = [...s.messages]
             const idx = findAssistant(msgs)

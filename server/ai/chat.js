@@ -5,7 +5,7 @@
  */
 import { getRoot } from '../workspace.js'
 import { ACTION_RE, AI_CODEBLOCK_FALLBACK, MAX_TOOL_ROUNDS } from '../config.js'
-import { createSender, listModels, streamOnce } from './ollama.js'
+import { AbortError, createSender, listModels, streamOnce } from './ollama.js'
 import { buildAttachmentNote, buildSystemPrompt } from './prompts.js'
 import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
@@ -29,8 +29,9 @@ async function authorizedRoots(context) {
  * 核心流程：选模型 -> 构建上下文 -> 多轮工具调用 -> 返回最终回答。
  * @param {Object} body 请求体 {messages, context, model}
  * @param {Object} res Express 响应对象
+ * @param {Function} [isAborted] 中止检查回调
  */
-export async function chatStream({ messages, context, model }, res) {
+export async function chatStream({ messages, context, model }, res, isAborted) {
     const send = createSender(res)
     const started = Date.now()
     let toolRounds = 0
@@ -52,6 +53,10 @@ export async function chatStream({ messages, context, model }, res) {
     }
 
     try {
+        if (isAborted?.()) {
+            res.end()
+            return
+        }
         const roots = await authorizedRoots(context)
         const apiMessages = [...messages]
 
@@ -76,7 +81,11 @@ export async function chatStream({ messages, context, model }, res) {
 
         // 工具调用可能多轮：模型调用 -> 执行 -> 结果回传 -> 模型继续
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-            const { content, toolCalls } = await streamOnce(conversation, chosen, send)
+            if (isAborted?.()) {
+                res.end()
+                return
+            }
+            const { content, toolCalls } = await streamOnce(conversation, chosen, send, isAborted)
             toolRounds = round + 1
 
             if (!toolCalls.length) {
@@ -91,6 +100,10 @@ export async function chatStream({ messages, context, model }, res) {
                     const file = context.attachedFiles[0]
                     const root = roots.find(r => r.id === file.rootId)
                     if (root) {
+                        if (isAborted?.()) {
+                            res.end()
+                            return
+                        }
                         send('tool_call', {
                             name: 'write_file',
                             args: { rootId: file.rootId, path: file.path },
@@ -165,6 +178,10 @@ export async function chatStream({ messages, context, model }, res) {
             })
 
             for (const { call, displayArgs } of prepared) {
+                if (isAborted?.()) {
+                    res.end()
+                    return
+                }
                 const label = actionLabel(call.name, displayArgs)
                 // 执行前先发事件，让界面实时显示“正在执行”
                 send('tool_call', {
@@ -221,6 +238,17 @@ export async function chatStream({ messages, context, model }, res) {
             error: 'tool round limit',
         })
     } catch (e) {
+        if (e instanceof AbortError || isAborted?.()) {
+            logAiCall({
+                model: chosen,
+                durationMs: Date.now() - started,
+                toolRounds,
+                ok: false,
+                error: 'aborted',
+            })
+            res.end()
+            return
+        }
         send('error', { message: e.message })
         logAiCall({
             model: chosen,

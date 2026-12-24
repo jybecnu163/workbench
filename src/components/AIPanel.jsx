@@ -17,6 +17,7 @@ export default function AIPanel() {
   const streaming = useAIStore(s => s.streaming)
   const status = useAIStore(s => s.status)
   const send = useAIStore(s => s.send)
+  const stop = useAIStore(s => s.stop)
   const models = useAIStore(s => s.models)
   const model = useAIStore(s => s.model)
   const modelsError = useAIStore(s => s.modelsError)
@@ -202,6 +203,11 @@ export default function AIPanel() {
                   </div>
                 )}
               </div>
+              {streaming && (
+                <button className="ai-stop-button" onClick={stop}>
+                  ■ 停止生成
+                </button>
+              )}
               <button onClick={handleSend} disabled={streaming || !input.trim()}>
                 {streaming ? '生成中…' : '发送'}
               </button>

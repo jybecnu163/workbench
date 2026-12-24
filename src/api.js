@@ -169,7 +169,7 @@ export function subscribeEvents(handlers, { onOpen, onReconnect } = {}) {
  */
 export async function streamChat(
   body,
-  { onToken, onDone, onError, onToolCall, onToolResult, onProposal, onThinking, signal }
+  { onToken, onDone, onError, onToolCall, onToolResult, onProposal, onThinking, signal, onAbort }
 ) {
   let res
   try {
@@ -184,7 +184,11 @@ export async function streamChat(
       })
     )
   } catch (e) {
-    onError && onError(e.name === 'AbortError' ? e : new Error('生成中断，可重试'))
+    if (e.name === 'AbortError') {
+      onAbort ? onAbort() : onError && onError(e)
+      return
+    }
+    onError && onError(new Error('生成中断，可重试'))
     return
   }
   if (!res.ok) {
@@ -230,8 +234,15 @@ export async function streamChat(
       }
     }
   } catch (e) {
-    if (e.name === 'AbortError') return
+    if (e.name === 'AbortError' || signal?.aborted) {
+      onAbort ? onAbort() : onError && onError(e)
+      return
+    }
     onError && onError(new Error('生成中断，可重试'))
+    return
+  }
+  if (signal?.aborted) {
+    onAbort ? onAbort() : onError && onError(new Error('生成中断'))
     return
   }
   // 流在收到 done/error 之前提前结束，说明连接中断

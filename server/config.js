@@ -12,6 +12,9 @@ export const OLLAMA_HOST = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434')
 /** AI 工具调用的最大轮次，防止模型反复调用导致死循环 */
 export const MAX_TOOL_ROUNDS = 5
 
+/** 单次 Ollama 请求超时（毫秒），可用环境变量覆盖 */
+export const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS) || 120000
+
 /** 单次工具结果或附件预览允许的最大字符数 */
 export const TOOL_RESULT_LIMIT = 20000
 

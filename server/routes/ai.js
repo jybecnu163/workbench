@@ -18,7 +18,11 @@ export function registerAiRoutes(app) {
     /** 流式对话：思考、回答与工具事件都通过 SSE 返回 */
     app.post('/api/ai/chat', async (req, res) => {
         try {
-            await chatStream(req.body, res)
+            let aborted = false
+            res.on('close', () => {
+                aborted = true
+            })
+            await chatStream(req.body, res, () => aborted || req.aborted || res.writableEnded)
         } catch (e) {
             res.status(500).json({ error: e.message })
         }

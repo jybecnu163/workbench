@@ -1124,6 +1124,9 @@ body {
   color: #6b6f76;
   cursor: not-allowed;
 }
+.chat-input-actions > button.ai-stop-button {
+  background: #a33a3a;
+}
 
 .roots-panel {
   flex: 1;

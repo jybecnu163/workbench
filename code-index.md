@@ -212,11 +212,11 @@
 
 负责模型列表查询与流式响应转发。
 
-| 方法                                    | 类型 | 说明                                                                                                                                              |
-| --------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createSender(res)`                     | 导出 | 初始化 SSE 响应并返回 `(event, data) => void` 发送函数                                                                                            |
-| `listModels()`                          | 导出 | 调用 `/api/tags` 获取已拉取模型，失败返回空列表与错误信息                                                                                         |
-| `streamOnce(conversation, model, send)` | 导出 | 以 `stream:true` + `tools:TOOLS` 调用 `/api/chat`，实时转发 `thinking`/`token`，解析原生 `tool_calls` 或文本工具调用，返回 `{content, toolCalls}` |
+| 方法                                               | 类型 | 说明                                                                                                                                                                              |
+| -------------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createSender(res)`                                | 导出 | 初始化 SSE 响应并返回 `(event, data) => void` 发送函数                                                                                                                            |
+| `listModels()`                                     | 导出 | 调用 `/api/tags` 获取已拉取模型，失败返回空列表与错误信息                                                                                                                         |
+| `streamOnce(conversation, model, send, isAborted)` | 导出 | 以 `stream:true` + `tools:TOOLS` 调用 `/api/chat`，实时转发 `thinking`/`token`，解析原生 `tool_calls` 或文本工具调用，返回 `{content, toolCalls}`；支持中止与超时（`AbortError`） |
 
 ### `server/ai/prompts.js` — 提示词构建
 
@@ -284,16 +284,16 @@
 
 失败时在 `Error` 上附加 `status` 与 `data`（响应体）。
 
-| 方法                          | 类型 | 说明                                                                                          |
-| ----------------------------- | ---- | --------------------------------------------------------------------------------------------- |
-| `request(url, options)`       | 内部 | 统一 `fetch` 封装与错误处理                                                                   |
-| `apiGet(url)`                 | 导出 | GET 请求                                                                                      |
-| `apiPost(url, body, signal)`  | 导出 | POST JSON 请求，支持传入 `AbortSignal` 取消请求；错误经统一出口推送通知，支持 `{silent}` 抑制 |
-| `apiPut(url, body)`           | 导出 | PUT JSON 请求                                                                                 |
-| `apiPatch(url, body)`         | 导出 | PATCH JSON 请求                                                                               |
-| `apiDelete(url, body?)`       | 导出 | DELETE 请求                                                                                   |
-| `subscribeEvents(handlers)`   | 导出 | 建立 `/api/events` EventSource 并按事件名分发                                                 |
-| `streamChat(body, callbacks)` | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onToolCall/onToolResult/onDone/onError`             |
+| 方法                          | 类型 | 说明                                                                                                     |
+| ----------------------------- | ---- | -------------------------------------------------------------------------------------------------------- |
+| `request(url, options)`       | 内部 | 统一 `fetch` 封装与错误处理                                                                              |
+| `apiGet(url)`                 | 导出 | GET 请求                                                                                                 |
+| `apiPost(url, body, signal)`  | 导出 | POST JSON 请求，支持传入 `AbortSignal` 取消请求；错误经统一出口推送通知，支持 `{silent}` 抑制            |
+| `apiPut(url, body)`           | 导出 | PUT JSON 请求                                                                                            |
+| `apiPatch(url, body)`         | 导出 | PATCH JSON 请求                                                                                          |
+| `apiDelete(url, body?)`       | 导出 | DELETE 请求                                                                                              |
+| `subscribeEvents(handlers)`   | 导出 | 建立 `/api/events` EventSource 并按事件名分发                                                            |
+| `streamChat(body, callbacks)` | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onToolCall/onToolResult/onDone/onError/onAbort`，支持 `signal` |
 
 ### `src/editor/setup.js` — CodeMirror 6 工厂
 
@@ -365,18 +365,19 @@
 
 状态：`messages`、`streaming`、`status`、`models`、`model`、`modelsError`、`loadingModels`、`panelTab`、`attachedFiles`。
 
-| 方法                      | 类型   | 说明                                                    |
-| ------------------------- | ------ | ------------------------------------------------------- |
-| `loadMessages()`          | 内部   | 从 localStorage 恢复对话历史                            |
-| `saveMessages()`          | 内部   | 防抖持久化对话历史                                      |
-| `setPanelTab(panelTab)`   | Action | 切换「AI 对话 / 工作目录」标签                          |
-| `attachFile(file)`        | Action | 添加附件文件（按 key 去重）                             |
-| `removeAttachedFile(key)` | Action | 移除单个附件                                            |
-| `clearAttachedFiles()`    | Action | 清空附件                                                |
-| `clearMessages()`         | Action | 清空对话历史并移除本地存储                              |
-| `loadModels()`            | Action | 加载 Ollama 模型列表并恢复选中模型                      |
-| `setModel(name)`          | Action | 设置并持久化选中模型                                    |
-| `send(content, context)`  | Action | 发送消息并通过 `streamChat` 处理思考/回答/工具/错误事件 |
+| 方法                      | 类型   | 说明                                                                                       |
+| ------------------------- | ------ | ------------------------------------------------------------------------------------------ |
+| `loadMessages()`          | 内部   | 从 localStorage 恢复对话历史                                                               |
+| `saveMessages()`          | 内部   | 防抖持久化对话历史                                                                         |
+| `setPanelTab(panelTab)`   | Action | 切换「AI 对话 / 工作目录」标签                                                             |
+| `attachFile(file)`        | Action | 添加附件文件（按 key 去重）                                                                |
+| `removeAttachedFile(key)` | Action | 移除单个附件                                                                               |
+| `clearAttachedFiles()`    | Action | 清空附件                                                                                   |
+| `clearMessages()`         | Action | 清空对话历史并移除本地存储                                                                 |
+| `loadModels()`            | Action | 加载 Ollama 模型列表并恢复选中模型                                                         |
+| `setModel(name)`          | Action | 设置并持久化选中模型                                                                       |
+| `send(content, context)`  | Action | 发送消息并通过 `streamChat` 处理思考/回答/工具/错误事件，以 `AbortController` 管理当前请求 |
+| `stop()`                  | Action | 中止当前生成与工具循环，复位 `streaming` 并提示「已停止生成」                              |
 
 ---
 
