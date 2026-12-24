@@ -50,7 +50,9 @@
 
 # 2. 数据模型与持久化
 
-## 2.1 工作区配置 `data/workspace.json`
+用户配置目录由 `server/config-dir.js` 按平台定位（Windows `%APPDATA%\local-workbench`、macOS `~/Library/Application Support/local-workbench`、Linux `~/.config/local-workbench`），支持 `WORKBENCH_CONFIG_DIR` 覆盖；首次启动 `prepareConfigDir()` 把项目内旧 `data/` 的 `workspace.json`、`terminal.json`、`auth-token` 迁移过来（不覆盖已有文件、不删除旧文件）。`server/single-instance.js` 在配置目录写入 `instance.lock`（含 pid），结合端口占用检测给出重复启动提示。
+
+## 2.1 工作区配置 `workspace.json`
 
 由 `server/workspace.js` 维护，进程内缓存 `state`，增删根目录时写回磁盘并同步 chokidar 监听：
 
@@ -74,9 +76,9 @@
 
 - 文件唯一标识 = `rootId + ':' + relPath`，避免多根目录同名文件冲突。
 - 每个根目录可独立配置 `readOnly`、`includeInAI`、`ignore`。
-- 配置保存在项目内 `data/workspace.json`，通过 `data/` 目录与代码分离。
+- 配置保存在用户配置目录的 `workspace.json`，与代码目录分离。
 
-## 2.2 终端状态 `data/terminal.json`
+## 2.2 终端状态 `terminal.json`
 
 由 `server/terminal-state.js` 维护，写操作串行化避免并发 patch 覆盖：
 

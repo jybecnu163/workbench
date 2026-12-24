@@ -5,21 +5,21 @@
  */
 import crypto from 'crypto'
 import fs from 'fs/promises'
-import path from 'path'
 import { PORT } from './config.js'
+import { configFile, prepareConfigDir } from './config-dir.js'
 
-const TOKEN_FILE = path.resolve(process.cwd(), 'data', 'auth-token')
 let token = ''
 
 /** 生成本机 token 并持久化，重启后复用，避免前端会话失效 */
 export async function initAuth() {
+    const file = configFile('auth-token')
+    await prepareConfigDir()
     try {
-        token = (await fs.readFile(TOKEN_FILE, 'utf-8')).trim()
+        token = (await fs.readFile(file, 'utf-8')).trim()
     } catch {}
     if (!token) {
         token = crypto.randomBytes(24).toString('hex')
-        await fs.mkdir(path.dirname(TOKEN_FILE), { recursive: true })
-        await fs.writeFile(TOKEN_FILE, token, { mode: 0o600 })
+        await fs.writeFile(file, token, { mode: 0o600 })
     }
     return token
 }

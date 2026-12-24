@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const originalCwd = process.cwd()
+const originalConfigDir = process.env.WORKBENCH_CONFIG_DIR
 let tmp
 let rootId
 let readOnlyRootId
@@ -13,6 +14,7 @@ let files
 before(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wb-files-'))
   process.chdir(tmp)
+  process.env.WORKBENCH_CONFIG_DIR = path.join(tmp, 'config')
   const { addRoot } = await import('../server/workspace.js')
   rootId = (await addRoot({ path: tmp, name: 'writable' })).id
   const roDir = path.join(tmp, 'readonly')
@@ -23,6 +25,8 @@ before(async () => {
 
 after(async () => {
   process.chdir(originalCwd)
+  if (originalConfigDir === undefined) delete process.env.WORKBENCH_CONFIG_DIR
+  else process.env.WORKBENCH_CONFIG_DIR = originalConfigDir
   await fs.rm(tmp, { recursive: true, force: true })
 })
 

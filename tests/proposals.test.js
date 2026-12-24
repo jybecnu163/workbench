@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const originalCwd = process.cwd()
+const originalConfigDir = process.env.WORKBENCH_CONFIG_DIR
 let tmp
 let root
 let executeTool
@@ -17,6 +18,7 @@ before(async () => {
   root = path.join(tmp, 'root')
   await fs.mkdir(root, { recursive: true })
   process.chdir(tmp)
+  process.env.WORKBENCH_CONFIG_DIR = path.join(tmp, 'config')
   const { addRoot } = await import('../server/workspace.js')
   await addRoot({ path: root })
   const tools = await import('../server/ai/tools.js')
@@ -29,6 +31,8 @@ before(async () => {
 
 after(async () => {
   process.chdir(originalCwd)
+  if (originalConfigDir === undefined) delete process.env.WORKBENCH_CONFIG_DIR
+  else process.env.WORKBENCH_CONFIG_DIR = originalConfigDir
   await fs.rm(tmp, { recursive: true, force: true })
 })
 

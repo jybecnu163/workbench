@@ -73,7 +73,7 @@ AI 可通过工具调用列目录、分段读取、创建/覆盖、局部修改�
 
 终端 WebSocket 仅接受本机回环地址与本地 Origin 连接，与文件 API 共享安全边界；终端以当前用户身份直接启动 shell，不拼接用户命令。
 
-工作区配置保存在 `data/workspace.json`，终端状态（cwd、尺寸）保存在 `data/terminal.json`；前端标签页、对话历史与模型选择保存在浏览器 localStorage。
+工作区配置、终端状态（cwd、尺寸）与鉴权 token 保存在系统用户配置目录（Windows `%APPDATA%\local-workbench`、macOS `~/Library/Application Support/local-workbench`、Linux `~/.config/local-workbench`），可通过环境变量 `WORKBENCH_CONFIG_DIR` 覆盖。首次启动会自动迁移项目内旧 `data/` 下的配置文件；同目录的 `instance.lock` 用于检测重复启动，避免多实例竞争。从只读目录启动也能正常工作。前端标签页、对话历史与模型选择保存在浏览器 localStorage。
 
 ## 质量检查
 

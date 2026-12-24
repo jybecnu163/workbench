@@ -6,24 +6,18 @@ import fs from 'fs/promises'
 import path from 'path'
 import crypto from 'crypto'
 import { atomicWriteFile } from './atomic-write.js'
-
-const DATA_DIR = path.resolve(process.cwd(), 'data')
-const CONFIG_FILE = path.join(DATA_DIR, 'workspace.json')
+import { configFile, prepareConfigDir } from './config-dir.js'
 
 /** 进程内缓存的工作区状态，首次访问时从磁盘加载 */
 let state = null
 
-/** 确保数据目录存在 */
-async function ensureDataDir() {
-    await fs.mkdir(DATA_DIR, { recursive: true })
-}
-
 /** 读取配置文件；文件不存在或解析失败时初始化默认工作区 */
 async function load() {
     if (state) return state
-    await ensureDataDir()
+    const file = configFile('workspace.json')
+    await prepareConfigDir()
     try {
-        const raw = await fs.readFile(CONFIG_FILE, 'utf-8')
+        const raw = await fs.readFile(file, 'utf-8')
         state = JSON.parse(raw)
     } catch {
         state = {
@@ -38,8 +32,9 @@ async function load() {
 
 /** 将当前工作区状态原子写回磁盘，避免崩溃导致配置损坏 */
 async function save() {
-    await ensureDataDir()
-    await atomicWriteFile(CONFIG_FILE, JSON.stringify(state, null, 2))
+    const file = configFile('workspace.json')
+    await prepareConfigDir()
+    await atomicWriteFile(file, JSON.stringify(state, null, 2))
 }
 
 /**

@@ -8,6 +8,7 @@ import express from 'express'
 import { PORT } from '../server/config.js'
 
 const originalCwd = process.cwd()
+const originalConfigDir = process.env.WORKBENCH_CONFIG_DIR
 let tmp
 let token
 let authMiddleware
@@ -18,6 +19,7 @@ let registerHealthRoutesStub
 before(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wb-auth-'))
   process.chdir(tmp)
+  process.env.WORKBENCH_CONFIG_DIR = path.join(tmp, 'config')
   const mod = await import('../server/auth.js')
   authMiddleware = mod.authMiddleware
   initAuth = mod.initAuth
@@ -29,6 +31,8 @@ before(async () => {
 
 after(async () => {
   process.chdir(originalCwd)
+  if (originalConfigDir === undefined) delete process.env.WORKBENCH_CONFIG_DIR
+  else process.env.WORKBENCH_CONFIG_DIR = originalConfigDir
   await fs.rm(tmp, { recursive: true, force: true })
 })
 

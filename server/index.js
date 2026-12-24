@@ -9,6 +9,8 @@ import { existsSync } from 'fs'
 import { PORT } from './config.js'
 import { initAuth, authMiddleware } from './auth.js'
 import { requestLogger } from './logger.js'
+import { prepareConfigDir } from './config-dir.js'
+import { acquireInstanceLock, releaseInstanceLock } from './single-instance.js'
 import { installShutdownHandlers, registerCleanup } from './shutdown.js'
 import { getWorkspace } from './workspace.js'
 import { watchAll } from './watcher.js'
@@ -50,13 +52,28 @@ if (existsSync(distDir)) {
     })
 }
 
-// 初始化鉴权 token，启动服务，挂载本地终端 WebSocket，并根据工作目录配置启动文件监听
+// 准备用户配置目录并迁移旧 data/，检测重复实例后启动服务
+await prepareConfigDir()
+const lock = await acquireInstanceLock()
+if (!lock.ok) {
+    console.error('[server] 已有 Local Workbench 实例运行（pid ' + lock.pid + '），请先关闭该实例。')
+    process.exit(1)
+}
 await initAuth()
 const server = app.listen(PORT, '127.0.0.1', async () => {
     console.log('[server] http://127.0.0.1:' + PORT)
     const ws = await getWorkspace()
     watchAll(ws.roots)
     console.log('[server] watching ' + ws.roots.length + ' root(s)')
+})
+server.on('error', async err => {
+    if (err.code === 'EADDRINUSE') {
+        console.error('[server] 端口 ' + PORT + ' 已被占用，可能已有 Local Workbench 实例在运行。')
+    } else {
+        console.error('[server] 启动失败：', err)
+    }
+    await releaseInstanceLock()
+    process.exit(1)
 })
 registerTerminalWs(server)
 installShutdownHandlers()
