@@ -4,6 +4,8 @@ import { useWorkspaceStore } from '../store/workspaceStore'
 import { useEditorStore } from '../store/editorStore'
 import WorkspaceRootsPanel from './WorkspaceRootsPanel'
 import ProposalDialog from './ProposalDialog'
+import InputCompleter from './InputCompleter'
+import { detectTrigger, matchSlashCommands } from './slashCommands'
 
 const formatSize = bytes => {
   if (!bytes) return ''
@@ -37,7 +39,9 @@ export default function AIPanel() {
   const editorTabs = useEditorStore(s => s.tabs)
   const activeKey = useEditorStore(s => s.activeKey)
   const [input, setInput] = useState('')
+  const [completion, setCompletion] = useState(null)
   const listRef = useRef(null)
+  const textareaRef = useRef(null)
 
   useEffect(() => {
     loadModels()
@@ -82,6 +86,57 @@ export default function AIPanel() {
     if (!input.trim() || streaming) return
     send(input.trim(), buildContext())
     setInput('')
+    setCompletion(null)
+  }
+
+  const completionItems = completion ? (completion.kind === '/' ? matchSlashCommands(completion.query) : []) : []
+
+  const handleInputChange = e => {
+    const value = e.target.value
+    setInput(value)
+    const trig = detectTrigger(value, e.target.selectionStart ?? value.length)
+    setCompletion(trig ? { ...trig, active: 0 } : null)
+  }
+
+  const applyCompletionItem = item => {
+    if (!completion || !item) return
+    const caret = completion.start + 1 + completion.query.length
+    const next = input.slice(0, completion.start) + item.template + input.slice(caret)
+    setInput(next)
+    setCompletion(null)
+    const pos = completion.start + item.template.length
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (el) {
+        el.focus()
+        el.setSelectionRange(pos, pos)
+      }
+    })
+  }
+
+  const handleInputKeyDown = e => {
+    if (completion && completionItems.length > 0) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const delta = e.key === 'ArrowDown' ? 1 : -1
+        setCompletion(c => ({ ...c, active: (c.active + delta + completionItems.length) % completionItems.length }))
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        applyCompletionItem(completionItems[completion.active] || completionItems[0])
+        return
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setCompletion(null)
+        return
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      handleSend()
+    }
   }
 
   return (
@@ -140,18 +195,23 @@ export default function AIPanel() {
               </div>
             )}
             {status && <div className="ai-status">{status}</div>}
-            <textarea
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  handleSend()
-                }
-              }}
-              placeholder="输入消息，Enter 发送，Shift+Enter 换行"
-              rows={3}
-            />
+            <div className="chat-input-completer-wrap">
+              <InputCompleter
+                items={completionItems.map(c => ({ id: c.id, title: c.title, desc: c.desc }))}
+                active={completion?.active || 0}
+                onSelect={item => applyCompletionItem(completionItems.find(c => c.id === item.id))}
+                onHover={i => setCompletion(c => (c ? { ...c, active: i } : c))}
+                onMouseDown={e => e.preventDefault()}
+              />
+              <textarea
+                ref={textareaRef}
+                value={input}
+                onChange={handleInputChange}
+                onKeyDown={handleInputKeyDown}
+                placeholder="输入消息，Enter 发送，/ 斜杠命令，@ 引用文件（Shift+Enter 换行）"
+                rows={3}
+              />
+            </div>
             <div className="chat-input-actions">
               <div className="ai-model-selector" ref={modelRef}>
                 <button className="ai-model-button" onClick={() => setModelMenuOpen(v => !v)} title="选择本地模型">

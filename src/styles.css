@@ -1354,6 +1354,57 @@ body {
   color: #ff5c5c;
 }
 
+.chat-input-completer-wrap {
+  position: relative;
+}
+.input-completer {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.35);
+  z-index: 60;
+  padding: 4px;
+}
+.input-completer-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fg);
+}
+.input-completer-item.active,
+.input-completer-item:hover {
+  background: var(--selection);
+}
+.input-completer-icon {
+  color: var(--accent);
+  font-size: 12px;
+}
+.input-completer-title {
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+.input-completer-desc {
+  color: var(--fg-muted);
+  margin-left: auto;
+  font-size: 11px;
+}
+.input-completer-empty {
+  padding: 8px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
 .chat-input-area textarea {
   width: 100%;
   background: var(--bg-base);
