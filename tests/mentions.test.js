@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { matchMention, collectFileCandidates, buildMentionCandidates, removeToken } from '../src/components/mentions.js'
+import {
+  matchMention,
+  collectFileCandidates,
+  collectDirCandidates,
+  buildMentionCandidates,
+  removeToken,
+} from '../src/components/mentions.js'
 
 describe('@ 文件引用补全', () => {
   const sources = {
@@ -50,6 +56,22 @@ describe('@ 文件引用补全', () => {
     const cands = collectFileCandidates('pkg', sources)
     assert.equal(cands.length, 0)
     assert.equal(collectFileCandidates('package', sources)[0].title, 'package.json')
+  })
+
+  it('collectDirCandidates 从 treeCache 与 roots 收集目录候选', () => {
+    const ds = collectDirCandidates('src', { roots: [{ id: 'root1', name: 'proj' }], treeCache: sources.treeCache })
+    assert.ok(ds.some(c => c.type === 'dir' && c.title === 'src/'))
+    assert.equal(ds.find(c => c.title === 'src/').chip.path, 'src')
+    assert.equal(ds.find(c => c.title === 'src/').chip.type, 'dir')
+  })
+
+  it('buildMentionCandidates 合并文件与目录候选', () => {
+    const all = buildMentionCandidates('App', {
+      editorTabs: sources.editorTabs,
+      treeCache: sources.treeCache,
+      roots: [{ id: 'root1', name: 'proj' }],
+    })
+    assert.ok(all.some(c => c.type === 'file' && c.title === 'App.jsx'))
   })
 
   it('removeToken 删除 chip 对应的 token 并清理多余空格', () => {

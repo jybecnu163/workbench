@@ -6,7 +6,7 @@
 import { getRoot } from '../workspace.js'
 import { ACTION_RE, AI_CODEBLOCK_FALLBACK, MAX_TOOL_ROUNDS } from '../config.js'
 import { AbortError, createSender, listModels, streamOnce } from './ollama.js'
-import { buildAttachmentNote, buildSystemPrompt } from './prompts.js'
+import { buildAttachmentNote, buildDirNote, buildSystemPrompt } from './prompts.js'
 import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
 import { logAiCall } from '../logger.js'
@@ -60,16 +60,17 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
         const roots = await authorizedRoots(context)
         const apiMessages = [...messages]
 
-        // 把附件文件预览注入最后一轮用户消息，强化“操作目标”的指向
-        if (context?.attachedFiles?.length) {
-            const note = await buildAttachmentNote(context, roots)
-            if (note) {
-                const last = apiMessages[apiMessages.length - 1]
-                if (last?.role === 'user') {
-                    apiMessages[apiMessages.length - 1] = {
-                        ...last,
-                        content: last.content + note,
-                    }
+        // 把附件预览与引用目录摘要注入最后一轮用户消息，强化“操作目标”的指向
+        const notes = []
+        if (context?.attachedFiles?.length) notes.push(await buildAttachmentNote(context, roots))
+        if (context?.attachedDirs?.length) notes.push(await buildDirNote(context, roots))
+        const note = notes.filter(Boolean).join('')
+        if (note) {
+            const last = apiMessages[apiMessages.length - 1]
+            if (last?.role === 'user') {
+                apiMessages[apiMessages.length - 1] = {
+                    ...last,
+                    content: last.content + note,
                 }
             }
         }

@@ -2,7 +2,10 @@
  * 提示词构建。
  * 负责把工作目录授权信息、附件文件预览和操作规则拼进模型上下文。
  */
-import { readFileSlice } from '../fs-service.js'
+import { listDir, readFileSlice } from '../fs-service.js'
+
+const DIR_NOTE_LIMIT = 4000
+const DIR_MAX_ENTRIES = 60
 
 /**
  * 构建系统提示词。
@@ -80,4 +83,78 @@ export async function buildAttachmentNote(context, roots) {
         '\n\n以下是已附加文件的预览，用户请求就是针对这些文件。请直接调用工具读取和修改，不要要求用户提供内容，也不要只回复示例代码。大文件请用 read_file 的 offset/limit 分段读取，用 patch_file 做局部修改。\n\n' +
         parts.join('\n\n')
     )
+}
+
+function formatSize(bytes) {
+    if (!bytes) return '0B'
+    if (bytes < 1024) return bytes + 'B'
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + 'KB'
+    return (bytes / 1024 / 1024).toFixed(1) + 'MB'
+}
+
+/**
+ * 构建目录树摘要（两级：路径 + 文件列表 + 大小），不读取文件内容。
+ * @param {Object} context 对话上下文
+ * @param {Array} roots 已授权工作目录
+ * @returns {Promise<string>} 追加到用户消息后的目录摘要
+ */
+export async function buildDirNote(context, roots) {
+    const dirs = (context?.attachedDirs || []).slice(0, 5)
+    if (!dirs.length) return ''
+    const parts = []
+    let used = 0
+    for (const d of dirs) {
+        if (!roots.some(r => r.id === d.rootId)) continue
+        const rel = d.path || ''
+        const lines = ['【目录摘要】' + (rel || '/') + ' (rootId: ' + d.rootId + ')']
+        let count = 0
+        let truncated = false
+        try {
+            const first = await listDir(d.rootId, rel)
+            for (const entry of first) {
+                if (count >= DIR_MAX_ENTRIES || used + lines.join('\n').length >= DIR_NOTE_LIMIT) {
+                    truncated = true
+                    break
+                }
+                const p = rel ? rel + '/' + entry.name : entry.name
+                lines.push(
+                    '  ' +
+                        (entry.type === 'dir' ? '📁 ' : '📄 ') +
+                        entry.name +
+                        (entry.size ? ' (' + formatSize(entry.size) + ')' : '')
+                )
+                count++
+                if (entry.type === 'dir') {
+                    let sub
+                    try {
+                        sub = await listDir(d.rootId, p)
+                    } catch {
+                        continue
+                    }
+                    for (const child of sub) {
+                        if (count >= DIR_MAX_ENTRIES || used + lines.join('\n').length >= DIR_NOTE_LIMIT) {
+                            truncated = true
+                            break
+                        }
+                        lines.push(
+                            '    ' +
+                                (child.type === 'dir' ? '📁 ' : '📄 ') +
+                                child.name +
+                                (child.size ? ' (' + formatSize(child.size) + ')' : '')
+                        )
+                        count++
+                    }
+                }
+                if (truncated) break
+            }
+        } catch (e) {
+            lines.push('  [读取失败: ' + e.message + ']')
+        }
+        if (truncated) lines.push('  ...[目录摘要已截断，完整内容请调用 list_dir 工具]')
+        const text = lines.join('\n')
+        used += text.length
+        parts.push(text)
+    }
+    if (!parts.length) return ''
+    return '\n\n以下是用户引用的目录结构摘要（仅路径与大小，不含文件内容）：\n\n' + parts.join('\n\n')
 }

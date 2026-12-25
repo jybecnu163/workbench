@@ -85,6 +85,7 @@ export default function AIPanel() {
         path: f.path,
         name: f.name,
       })),
+      attachedDirs: attachedRefs.filter(r => r.type === 'dir').map(r => ({ rootId: r.rootId, path: r.path })),
     }
   }
 
@@ -98,7 +99,7 @@ export default function AIPanel() {
   const completionItems = completion
     ? completion.kind === '/'
       ? matchSlashCommands(completion.query)
-      : buildMentionCandidates(completion.query, { editorTabs, treeCache })
+      : buildMentionCandidates(completion.query, { editorTabs, treeCache, roots })
     : []
 
   const handleInputChange = e => {

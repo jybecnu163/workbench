@@ -67,9 +67,10 @@ export function collectFileCandidates(query, { editorTabs = [], treeCache = {} }
   return scored
     .sort((a, b) => a.s - b.s || a.item.name.localeCompare(b.item.name))
     .slice(0, 30)
-    .map(({ item }) => ({
+    .map(({ item, s }) => ({
       id: 'file:' + item.key,
       type: 'file',
+      rank: s,
       title: item.name,
       desc: item.path,
       icon: '📄',
@@ -87,9 +88,61 @@ export function collectFileCandidates(query, { editorTabs = [], treeCache = {} }
     }))
 }
 
-/** 构建 `@` 补全候选（目前仅 `@file`，后续任务在此注册更多来源） */
+/**
+ * 从已缓存目录树与 roots 收集 `@dir` 候选（目录片段）。
+ * @param {string} query 用户输入的目录片段
+ * @param {{roots: Array, treeCache: Object}} sources 候选来源
+ */
+export function collectDirCandidates(query, { roots = [], treeCache = {} } = {}) {
+  const seen = new Map()
+  const add = (rootId, relPath, label) => {
+    const key = 'dir:' + rootId + ':' + relPath
+    if (seen.has(key)) return
+    seen.set(key, { key, rootId, path: relPath, label })
+  }
+  for (const r of roots) add(r.id, '', (r.name || r.path || '根目录') + '/')
+  for (const cacheKey of Object.keys(treeCache)) {
+    const colon = cacheKey.indexOf(':')
+    if (colon < 0) continue
+    add(cacheKey.slice(0, colon), cacheKey.slice(colon + 1))
+  }
+  const scored = []
+  for (const d of seen.values()) {
+    const label = d.label || d.path + '/'
+    const s = Math.min(matchMention(query, label), matchMention(query, d.path || '/'))
+    if (s >= 0) scored.push({ d, s })
+  }
+  return scored
+    .sort((a, b) => a.s - b.s || a.d.label.localeCompare(b.d.label))
+    .slice(0, 20)
+    .map(({ d, s }) => {
+      const name = d.path ? d.path.split('/').pop() + '/' : d.label
+      return {
+        id: d.key,
+        type: 'dir',
+        rank: s + 0.5,
+        title: name,
+        desc: d.path || d.label,
+        icon: '📁',
+        token: '@' + (d.path || d.label.replace(/\/$/, '')),
+        chip: {
+          key: d.key,
+          type: 'dir',
+          label: '目录 ' + (d.path || d.label),
+          icon: '📁',
+          token: '@' + (d.path || d.label.replace(/\/$/, '')),
+          rootId: d.rootId,
+          path: d.path,
+        },
+      }
+    })
+}
+
+/** 构建 `@` 补全候选（按匹配分合并文件与目录，后续任务继续注册更多来源） */
 export function buildMentionCandidates(query, sources) {
-  return collectFileCandidates(query, sources)
+  return [...collectFileCandidates(query, sources), ...collectDirCandidates(query, sources)].sort(
+    (a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.title.localeCompare(b.title)
+  )
 }
 
 /** 从输入文本中移除一个 token（用于删除 chip 时同步清除文本） */
