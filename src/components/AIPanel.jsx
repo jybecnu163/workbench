@@ -86,6 +86,7 @@ export default function AIPanel() {
         name: f.name,
       })),
       attachedDirs: attachedRefs.filter(r => r.type === 'dir').map(r => ({ rootId: r.rootId, path: r.path })),
+      priorityRoots: attachedRefs.filter(r => r.type === 'root').map(r => r.rootId),
     }
   }
 

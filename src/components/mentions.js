@@ -138,11 +138,49 @@ export function collectDirCandidates(query, { roots = [], treeCache = {} } = {})
     })
 }
 
-/** 构建 `@` 补全候选（按匹配分合并文件与目录，后续任务继续注册更多来源） */
+/**
+ * 从已授权 roots 收集 `@root` 候选（工作目录上下文）。
+ * 仅引用已授权根目录，不绕过 includeInAI 与只读判定。
+ */
+export function collectRootCandidates(query, { roots = [] } = {}) {
+  const q = String(query || '')
+    .trim()
+    .replace(/^root:/i, '')
+  const scored = []
+  for (const r of roots) {
+    const name = r.name || r.path || r.id
+    const s = Math.min(matchMention(q, name), matchMention(q, r.path || ''))
+    if (s >= 0) scored.push({ r, name, s })
+  }
+  return scored
+    .sort((a, b) => a.s - b.s)
+    .slice(0, 10)
+    .map(({ r, name, s }) => ({
+      id: 'root:' + r.id,
+      type: 'root',
+      rank: s,
+      title: name,
+      desc: '根目录' + (r.readOnly ? '（只读）' : ''),
+      icon: '🗂',
+      token: '@root:' + name,
+      chip: {
+        key: 'root:' + r.id,
+        type: 'root',
+        label: '根目录 ' + name,
+        icon: '🗂',
+        token: '@root:' + name,
+        rootId: r.id,
+      },
+    }))
+}
+
+/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区，后续任务继续注册更多来源） */
 export function buildMentionCandidates(query, sources) {
-  return [...collectFileCandidates(query, sources), ...collectDirCandidates(query, sources)].sort(
-    (a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.title.localeCompare(b.title)
-  )
+  return [
+    ...collectFileCandidates(query, sources),
+    ...collectDirCandidates(query, sources),
+    ...collectRootCandidates(query, sources),
+  ].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.title.localeCompare(b.title))
 }
 
 /** 从输入文本中移除一个 token（用于删除 chip 时同步清除文本） */

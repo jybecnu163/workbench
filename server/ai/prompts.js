@@ -158,3 +158,37 @@ export async function buildDirNote(context, roots) {
     if (!parts.length) return ''
     return '\n\n以下是用户引用的目录结构摘要（仅路径与大小，不含文件内容）：\n\n' + parts.join('\n\n')
 }
+
+const ROOT_DOC_FILES = ['package.json', 'README.md', 'readme.md']
+const ROOT_DOC_LIMIT = 1500
+
+/**
+ * 构建 `@root` 引用工作区的项目文档摘要（package.json / README.md 前若干字符）。
+ * @param {Object} context 对话上下文
+ * @param {Array} roots 已授权工作目录
+ * @returns {Promise<string>} 追加到用户消息后的项目概览
+ */
+export async function buildRootNote(context, roots) {
+    const priority = Array.isArray(context?.priorityRoots) ? context.priorityRoots : []
+    if (!priority.length) return ''
+    const parts = []
+    for (const id of priority.slice(0, 3)) {
+        const root = roots.find(r => r.id === id)
+        if (!root) continue
+        const docs = []
+        for (const name of ROOT_DOC_FILES) {
+            let slice
+            try {
+                slice = await readFileSlice(id, name, 0, ROOT_DOC_LIMIT)
+            } catch {
+                continue
+            }
+            docs.push('[' + name + ']\n' + slice.content + (slice.hasMore ? '\n...[已截断]' : ''))
+        }
+        if (docs.length) {
+            parts.push('【项目概览】' + root.name + ' (rootId: ' + id + ')\n' + docs.join('\n\n'))
+        }
+    }
+    if (!parts.length) return ''
+    return '\n\n以下是用户引用工作区的项目配置文件摘要：\n\n' + parts.join('\n\n')
+}

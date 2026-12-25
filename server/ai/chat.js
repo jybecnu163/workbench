@@ -6,7 +6,7 @@
 import { getRoot } from '../workspace.js'
 import { ACTION_RE, AI_CODEBLOCK_FALLBACK, MAX_TOOL_ROUNDS } from '../config.js'
 import { AbortError, createSender, listModels, streamOnce } from './ollama.js'
-import { buildAttachmentNote, buildDirNote, buildSystemPrompt } from './prompts.js'
+import { buildAttachmentNote, buildDirNote, buildRootNote, buildSystemPrompt } from './prompts.js'
 import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
 import { logAiCall } from '../logger.js'
@@ -17,11 +17,18 @@ import { logAiCall } from '../logger.js'
  * @param {Object} context 对话上下文
  * @returns {Promise<Array>} 授权工作目录列表
  */
-async function authorizedRoots(context) {
+export async function authorizedRoots(context) {
     const ids = (context?.roots || []).filter(r => r.includeInAI).map(r => r.id)
     if (!ids.length) return []
     const roots = await Promise.all(ids.map(id => getRoot(id)))
-    return roots.filter(r => r && r.includeInAI !== false)
+    const allowed = roots.filter(r => r && r.includeInAI !== false)
+    // @root 指定的工作区仅调整排序，不绕过授权与只读判定
+    const priority = Array.isArray(context?.priorityRoots) ? context.priorityRoots : []
+    return allowed.sort((a, b) => {
+        const ia = priority.indexOf(a.id)
+        const ib = priority.indexOf(b.id)
+        return (ia === -1 ? Infinity : ia) - (ib === -1 ? Infinity : ib)
+    })
 }
 
 /**
@@ -64,6 +71,7 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
         const notes = []
         if (context?.attachedFiles?.length) notes.push(await buildAttachmentNote(context, roots))
         if (context?.attachedDirs?.length) notes.push(await buildDirNote(context, roots))
+        if (context?.priorityRoots?.length) notes.push(await buildRootNote(context, roots))
         const note = notes.filter(Boolean).join('')
         if (note) {
             const last = apiMessages[apiMessages.length - 1]

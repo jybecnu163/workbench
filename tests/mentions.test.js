@@ -4,6 +4,7 @@ import {
   matchMention,
   collectFileCandidates,
   collectDirCandidates,
+  collectRootCandidates,
   buildMentionCandidates,
   removeToken,
 } from '../src/components/mentions.js'
@@ -72,6 +73,12 @@ describe('@ 文件引用补全', () => {
       roots: [{ id: 'root1', name: 'proj' }],
     })
     assert.ok(all.some(c => c.type === 'file' && c.title === 'App.jsx'))
+  })
+
+  it('collectRootCandidates 从 roots 收集工作区候选并支持 root: 前缀', () => {
+    const roots = [{ id: 'r1', name: 'frontend', path: '/p/frontend' }]
+    assert.equal(collectRootCandidates('front', { roots })[0].chip.rootId, 'r1')
+    assert.equal(collectRootCandidates('root:front', { roots })[0].token, '@root:frontend')
   })
 
   it('removeToken 删除 chip 对应的 token 并清理多余空格', () => {
