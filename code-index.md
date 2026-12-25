@@ -9,7 +9,33 @@
 
 ### `server/index.js` — 后端入口
 
-装配 Express 应用、注册路由、托管生产静态资源、启动文件监听与终端 WebSocket 服务。无导出函数，顶层依次调用 `register*Routes(app)`、`app.listen(PORT, '127.0.0.1')`、`registerTerminalWs(server)` 与 `watchAll(ws.roots)`。
+装配 Express 应用、注册路由、托管生产静态资源、启动文件监听与终端 WebSocket 服务。无导出函数，顶层依次调用 `requestLogger`、`authMiddleware`、`express.json({limit:'10mb'})`、`register*Routes(app)`、`prepareConfigDir()`、`acquireInstanceLock()`、`initAuth()`、`app.listen(PORT,'127.0.0.1')`、`watchAll(ws.roots)`、`registerTerminalWs(server)`、`installShutdownHandlers()`，并注册 HTTP server 关闭清理。
+
+### `server/auth.js` — 本机鉴权与 Host/CORS 防护
+
+三层防护：Host 白名单（阻断 DNS rebinding）+ Origin/CORS 收紧 + 随机 token。
+
+| 名称                                          | 类型 | 说明                                                                               |
+| --------------------------------------------- | ---- | ---------------------------------------------------------------------------------- |
+| `initAuth()`                                  | 导出 | 生成/读取持久化随机 token（`auth-token`，`0o600`）                                 |
+| `getToken()`                                  | 导出 | 返回当前 token，供 `/api/health` 下发                                              |
+| `allowedHost(host)` / `allowedOrigin(origin)` | 内部 | 校验 Host 与 Origin 白名单                                                         |
+| `authMiddleware(req, res, next)`              | 导出 | Express 中间件：校验 Host/Origin、设置精确 CORS 头、校验 token；`/api/health` 例外 |
+| `authorizeUpgrade(req, socket)`               | 导出 | WebSocket 升级校验（Host/Origin/token），供终端路由复用                            |
+
+### `server/shutdown.js` — 优雅关闭
+
+| 名称                             | 类型 | 说明                                             |
+| -------------------------------- | ---- | ------------------------------------------------ |
+| `registerCleanup(fn)`            | 导出 | 注册清理函数（可异步），返回取消注册方法         |
+| `runCleanups()`                  | 导出 | 倒序执行所有清理函数，原子取出清空，忽略单个异常 |
+| `installShutdownHandlers(exit?)` | 导出 | 安装 SIGINT/SIGTERM 处理器（幂等，入口显式调用） |
+
+### `server/atomic-write.js` — 原子写盘
+
+| 名称                             | 类型 | 说明                                                                          |
+| -------------------------------- | ---- | ----------------------------------------------------------------------------- |
+| `atomicWriteFile(file, content)` | 导出 | 同目录 `.wb-tmp-` 临时文件 → `fsync` → `rename` → 尽力 `fsync` 目录；失败清理 |
 
 ### `server/config-dir.js` — 用户配置目录与迁移
 
@@ -37,16 +63,22 @@
 
 ### `server/config.js` — 公共配置与常量
 
-集中后端常量与环境变量，避免分散定义。
+| 名称                    | 类型 | 说明                                                                             |
+| ----------------------- | ---- | -------------------------------------------------------------------------------- |
+| `PORT`                  | 常量 | HTTP 监听端口，默认 `3001`，可由环境变量覆盖                                     |
+| `OLLAMA_HOST`           | 常量 | 本机 Ollama 地址，默认 `http://127.0.0.1:11434`，去除末尾斜杠                    |
+| `MAX_TOOL_ROUNDS`       | 常量 | AI 工具调用最大轮次，默认 `5`                                                    |
+| `OLLAMA_TIMEOUT_MS`     | 常量 | Ollama 单次请求超时，默认 `120000`，可由环境变量覆盖                             |
+| `TOOL_RESULT_LIMIT`     | 常量 | 单次工具结果/附件预览最大字符数，默认 `20000`                                    |
+| `ACTION_RE`             | 常量 | 判定「修改代码」类请求的正则，用于触发强制写工具逻辑                             |
+| `AI_CODEBLOCK_FALLBACK` | 常量 | 是否启用代码块兜底落盘，环境变量 `AI_CODEBLOCK_FALLBACK=1` 开启                  |
+| `GIT_STATUS_CATEGORY`   | 常量 | Git porcelain 状态码到 `untracked/added/modified/deleted/renamed/ignored` 的映射 |
 
-| 名称                  | 类型 | 说明                                                                             |
-| --------------------- | ---- | -------------------------------------------------------------------------------- |
-| `PORT`                | 常量 | HTTP 监听端口，默认 `3001`，可由环境变量覆盖                                     |
-| `OLLAMA_HOST`         | 常量 | 本机 Ollama 地址，默认 `http://127.0.0.1:11434`，去除末尾斜杠                    |
-| `MAX_TOOL_ROUNDS`     | 常量 | AI 工具调用最大轮次，默认 `5`                                                    |
-| `TOOL_RESULT_LIMIT`   | 常量 | 单次工具结果/附件预览最大字符数，默认 `20000`                                    |
-| `ACTION_RE`           | 常量 | 判定「修改代码」类请求的正则，用于触发强制写工具逻辑                             |
-| `GIT_STATUS_CATEGORY` | 常量 | Git porcelain 状态码到 `untracked/added/modified/deleted/renamed/ignored` 的映射 |
+### `server/format-service.js` — 服务端格式化
+
+| 名称                                    | 类型 | 说明                                                                                           |
+| --------------------------------------- | ---- | ---------------------------------------------------------------------------------------------- |
+| `formatFile(content, language, indent)` | 导出 | 使用 Prettier 格式化（json/javascript/css/markdown/html/xml，XML 加载 `@prettier/plugin-xml`） |
 
 ### `vite.config.js` — 前端构建与开发代理配置
 
@@ -63,7 +95,8 @@
 | 方法                                                | 类型 | 说明                                                                   |
 | --------------------------------------------------- | ---- | ---------------------------------------------------------------------- |
 | `normalizeState(raw)`                               | 内部 | 补齐 `workspaces`/`activeWorkspaceId`，同步激活工作区到顶层            |
-| `load()` / `save()`                                 | 内部 | 首次从磁盘加载配置；写盘前同步激活工作区并原子写入                     |
+| `syncActiveToWorkspace()` / `save()`                | 内部 | 写盘前同步激活工作区并原子写入                                         |
+| `load()`                                            | 内部 | 首次从磁盘加载配置，失败时初始化默认工作区                             |
 | `getWorkspace()`                                    | 导出 | 获取完整工作区对象                                                     |
 | `addRoot({path, name, readOnly, includeInAI})`      | 导出 | 校验目录存在且未重复，生成 `root_<hex>` ID，设置默认 `ignore` 并持久化 |
 | `updateRoot(id, patch)`                             | 导出 | 合并更新指定根目录属性                                                 |
@@ -76,27 +109,28 @@
 
 ### `server/path-guard.js` — 路径安全校验
 
-所有文件访问必须经过的护栏，防止相对路径穿越与符号链接逃逸。
-
 | 方法                             | 类型 | 说明                                                                                                                                                           |
 | -------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `resolveSafe(rootPath, relPath)` | 导出 | 先 `realpath` 根目录，再 `path.resolve` 校验字符串不越界，最后 `realpath` 校验目标不通过符号链接逃逸；目标不存在（`ENOENT`）时返回已通过字符串校验的规范化路径 |
 
-### `server/watcher.js` — 文件监听与事件总线
+### `server/watcher.js` — 文件监听、Git 元数据监听与事件总线
 
-封装 chokidar 多根监听，通过 `EventEmitter` 广播变化。
+封装 chokidar 多根监听与 `.git` 元数据监听，通过 `EventEmitter` 广播变化。
 
-| 名称                  | 类型 | 说明                                                                                                            |
-| --------------------- | ---- | --------------------------------------------------------------------------------------------------------------- |
-| `watchers`            | 内部 | `rootId -> chokidar 监听器` 映射，避免重复监听                                                                  |
-| `events`              | 导出 | 全局事件总线，SSE 与前端状态订阅依赖它                                                                          |
-| `watchRoot(root)`     | 导出 | 监听单个根目录，忽略 `root.ignore` 与 `.wb-tmp-` 临时文件，广播 `file-change`（含 `rootId/event/path/relPath`） |
-| `unwatchRoot(rootId)` | 导出 | 关闭并移除监听器                                                                                                |
-| `watchAll(roots)`     | 导出 | 批量监听多个工作目录                                                                                            |
+| 名称                             | 类型 | 说明                                                                                                                             |
+| -------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `watchers` / `gitWatchers`       | 内部 | `rootId -> chokidar 监听器` / `rootId -> stop 函数` 映射，避免重复监听                                                           |
+| `events`                         | 导出 | 全局事件总线，SSE 与前端状态订阅依赖它                                                                                           |
+| `isGitMetaPath(gitDir, file)`    | 导出 | 判断路径是否为 Git 索引/引用相关文件（`index`/`HEAD`/`packed-refs`/`MERGE_HEAD`/`REBASE_HEAD`/`ORIG_HEAD`/`FETCH_HEAD`/`refs*`） |
+| `isIgnoredGitPath(gitDir, file)` | 导出 | chokidar `ignored` 判断：放行根目录与 `refs` 目录以保证递归，忽略 `objects`/`logs`/`hooks` 等噪声                                |
+| `watchGitMeta(root)`             | 导出 | 监听 `.git` 目录，索引/引用变化时广播 `git-change`（含 `rootId/event/path`），关闭时屏蔽残余事件                                 |
+| `unwatchGitMeta(rootId)`         | 导出 | 停止 Git 元数据监听并返回关闭 Promise                                                                                            |
+| `watchRoot(root)`                | 导出 | 监听单个根目录，忽略 `root.ignore` 与 `.wb-tmp-` 临时文件，广播 `file-change`（含 `rootId/event/path/relPath/source`）           |
+| `unwatchRoot(rootId)`            | 导出 | 关闭并移除监听器                                                                                                                 |
+| `watchAll(roots)`                | 导出 | 批量启动文件与 Git 元数据监听                                                                                                    |
+| `unwatchAll()`                   | 导出 | 停止全部监听，供进程退出时释放句柄                                                                                               |
 
 ### `server/git-service.js` — Git 状态查询
-
-对每个工作目录执行 `git status`，返回相对路径到状态类别的映射。
 
 | 方法                          | 类型 | 说明                                                                                                                                                                                                                                                |
 | ----------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -114,19 +148,19 @@
 
 ### `server/search-service.js` — 跨文件搜索与替换
 
-使用 `fast-glob` 收集候选文件，`createReadStream + readline` 流式逐行扫描，上限 `MAX_FILE_SIZE=5MB`、`MAX_MATCHES=2000`。
+使用 `fast-glob` 收集候选文件，`createReadStream + readline` 流式逐行扫描，上限 `MAX_FILE_SIZE=5MB`、`MAX_MATCHES=2000`、`MAX_CANDIDATES=20000`。
 
-| 方法                                                     | 类型 | 说明                                                                                                                                          |
-| -------------------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `escapeRegExp(str)`                                      | 内部 | 转义正则特殊字符，用于普通文本搜索                                                                                                            |
-| `buildMatcher({query, caseSensitive, wholeWord, regex})` | 导出 | 按大小写/全词/正则选项构造匹配正则，非法或空关键词返回 `null`                                                                                 |
-| `includePatterns(glob)`                                  | 内部 | 把用户路径筛选规整为 fast-glob include 模式                                                                                                   |
-| `collectFiles(roots, glob, isAborted)`                   | 内部 | 复用 `root.ignore` 排除忽略目录，收集候选文件 `{root, relPath}`；带 `MAX_CANDIDATES=20000` 上限与中止检查，返回 `{files, truncated, aborted}` |
-| `readText(full)`                                         | 内部 | 读取文本文件，超 5MB 或含 NUL 字节返回 `null`                                                                                                 |
-| `matchesInFile(full, matcher, remaining, isAborted)`     | 内部 | 流式逐行扫描单文件，收集 `{line, column, endColumn, text}` 命中，支持中止并释放流                                                             |
-| `searchFiles(params, isAborted)`                         | 导出 | 跨文件搜索，返回 `{files, totalMatches, truncated, filesSearched, candidatesTruncated, aborted}`，按文件分组；命中上限 `MAX_MATCHES=2000`     |
-| `replaceOne(params)`                                     | 导出 | 按 `line`/`column` 精确定位并替换单条命中，保留 `$1` 捕获组引用                                                                               |
-| `replaceAll(params)`                                     | 导出 | 按当前搜索条件替换所有命中，跳过只读根目录，返回 `{filesChanged, replacements}`                                                               |
+| 方法                                                     | 类型 | 说明                                                                                                                                         |
+| -------------------------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `escapeRegExp(str)`                                      | 内部 | 转义正则特殊字符，用于普通文本搜索                                                                                                           |
+| `buildMatcher({query, caseSensitive, wholeWord, regex})` | 导出 | 按大小写/全词/正则选项构造匹配正则，非法或空关键词返回 `null`                                                                                |
+| `includePatterns(glob)`                                  | 内部 | 把用户路径筛选规整为 fast-glob include 模式                                                                                                  |
+| `collectFiles(roots, glob, isAborted)`                   | 内部 | 复用 `root.ignore` 排除忽略目录，收集候选文件 `{root, relPath}`；带上限与中止检查，返回 `{files, truncated, aborted}`                        |
+| `readText(full)`                                         | 内部 | 读取文本文件，超 5MB 或含 NUL 字节返回 `null`                                                                                                |
+| `matchesInFile(full, matcher, remaining, isAborted)`     | 内部 | 流式逐行扫描单文件，收集 `{line, column, endColumn, text}` 命中，支持中止并在 `finally` 释放流                                               |
+| `searchFiles(params, isAborted)`                         | 导出 | 跨文件搜索，返回 `{files, totalMatches, truncated, filesSearched, candidatesTruncated, aborted}`，按文件分组；各阶段传播中止并保留已收集命中 |
+| `replaceOne(params)`                                     | 导出 | 按 `line`/`column` 精确定位并替换单条命中，保留 `$1` 捕获组引用                                                                              |
+| `replaceAll(params)`                                     | 导出 | 按当前搜索条件替换所有命中，跳过只读根目录，返回 `{filesChanged, replacements}`                                                              |
 
 ### `server/fs-service.js` — 文件服务聚合出口
 
@@ -134,19 +168,13 @@
 
 ### `server/fs/files.js` — 安全文件读写服务
 
-所有操作先经 `path-guard` 校验，写盘采用原子替换与乐观并发校验。
+所有操作先经 `path-guard` 校验，写盘采用 `atomicWriteFile` 与乐观并发校验。
 
 **类**
 
 | 类                  | 说明                                                                                     |
 | ------------------- | ---------------------------------------------------------------------------------------- |
 | `FileConflictError` | 继承 `Error`，`code='FILE_CONFLICT'`，携带 `diskContent`，表示保存时磁盘内容已被外部修改 |
-
-**内部函数**
-
-| 方法                             | 类型 | 说明                                                                                                 |
-| -------------------------------- | ---- | ---------------------------------------------------------------------------------------------------- |
-| `atomicWriteFile(file, content)` | 内部 | 同目录临时文件（`.wb-tmp-`）→ `writeFile` → `fsync` → `rename` → 尽力 `fsync` 目录；失败清理临时文件 |
 
 **导出方法**
 
@@ -164,8 +192,6 @@
 
 ### `server/fs/browse.js` — 目录浏览服务
 
-供「添加工作目录」弹窗使用。
-
 | 方法                 | 类型 | 说明                                                          |
 | -------------------- | ---- | ------------------------------------------------------------- |
 | `listDrives()`       | 内部 | Windows 下探测 A-Z 盘符，其他平台返回根目录                   |
@@ -173,16 +199,12 @@
 
 ### `server/terminal-service.js` — 系统终端打开服务
 
-按平台以 `spawn` 传参方式启动系统终端并定位到指定目录，避免命令注入。
-
 | 方法                               | 类型 | 说明                                                                                                                            |
 | ---------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `buildCandidates(full)`            | 内部 | 构造候选终端命令：Windows `wt.exe` → `cmd start`，macOS `open -a Terminal`，Linux `gnome-terminal/xfce4-terminal/konsole/xterm` |
 | `openTerminal(rootId, relPath='')` | 导出 | 依次尝试候选命令，`detached + unref` 启动后返回，不等待终端窗口关闭                                                             |
 
 ### `server/terminal-state.js` — 终端状态持久化
-
-持久化 `cwd` 与终端尺寸到用户配置目录的 `terminal.json`，写队列串行化避免并发 patch 覆盖。
 
 | 方法                       | 类型 | 说明                                                        |
 | -------------------------- | ---- | ----------------------------------------------------------- |
@@ -192,14 +214,11 @@
 
 ### `server/pty-service.js` — 本地 PTY 会话服务
 
-以当前进程用户身份 `node-pty.spawn` 本机 shell，不拼接用户命令。
-
 | 方法                               | 类型 | 说明                                                                                                                                |
 | ---------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `shellLaunch()`                    | 内部 | 选择默认 shell 与参数：Windows 优先 `powershell.exe -NoLogo`（回退 `cmd.exe`），POSIX 优先 `$SHELL`/zsh/bash `-l`（回退 `/bin/sh`） |
 | `cwdHook(shellPath)`               | 导出 | 构造 OSC 7 prompt hook：bash `PROMPT_COMMAND`、zsh `precmd`、PowerShell `[Console]::Write` 直接写 char 27/7（规避 ConPTY 转义问题） |
-| `pathBasename(p)`                  | 内部 | 提取可执行文件名                                                                                                                    |
-| `isDir(dir)`                       | 内部 | 判断路径是否存在且为目录                                                                                                            |
+| `pathBasename(p)` / `isDir(dir)`   | 内部 | 提取可执行文件名 / 判断路径是否存在且为目录                                                                                         |
 | `initialCwd()`                     | 内部 | 依次尝试持久化 `cwd`、第一个授权工作目录、用户主目录                                                                                |
 | `spawnTerminal({cols, rows, cwd})` | 导出 | 启动 PTY，设置 `TERM=xterm-256color`/`COLORTERM=truecolor`，返回 `{proc, cwd, hook}`                                                |
 
@@ -213,16 +232,14 @@
 
 ### `server/ai/chat.js` — 对话编排
 
-授权校验、上下文拼装、多轮工具调用与三类兜底逻辑。
+授权校验、上下文拼装、多轮工具调用与中止检查。
 
-| 方法                                          | 类型 | 说明                                                                                                                                             |
-| --------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `authorizedRoots(context)`                    | 内部 | 根据前端 `includeInAI` 请求从服务端 `workspace` 重新读取真实授权列表                                                                             |
-| `chatStream({messages, context, model}, res)` | 导出 | 处理 `/api/ai/chat`：选模型 → 注入附件预览与系统提示 → 多轮工具调用循环；兜底包括「代码块自动落盘」「强制写工具」「只读不写提示」，最终 SSE 输出 |
+| 方法                                                     | 类型 | 说明                                                                                                                                                       |
+| -------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authorizedRoots(context)`                               | 内部 | 根据前端 `includeInAI` 请求从服务端 `workspace` 重新读取真实授权列表                                                                                       |
+| `chatStream({messages, context, model}, res, isAborted)` | 导出 | 处理 `/api/ai/chat`：选模型 → 注入附件预览与系统提示 → 多轮工具调用循环；兜底包括「代码块自动落盘」「强制写工具」「只读不写提示」，最终 SSE 输出；支持中止 |
 
 ### `server/ai/ollama.js` — Ollama 通信层
-
-负责模型列表查询与流式响应转发。
 
 | 方法                                               | 类型 | 说明                                                                                                                                                                              |
 | -------------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -249,12 +266,13 @@
 
 ### `server/ai/tools.js` — 工具定义与执行
 
-| 名称                                        | 类型 | 说明                                                                                                                  |
-| ------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------- |
-| `TOOLS`                                     | 常量 | 暴露给 Ollama 的函数签名（`list_dir`/`read_file`/`write_file`/`patch_file`/`delete_file`）                            |
-| `actionLabel(name, args)`                   | 导出 | 生成工具调用的中文简短说明                                                                                            |
-| `resolveTarget(args, roots, attachedFiles)` | 导出 | 根据附件与授权根目录推断省略的 `rootId`/`path`                                                                        |
-| `executeTool(name, args, roots, context)`   | 导出 | 执行工具调用并返回 `{ok, ...}`；写操作（`write_file`/`patch_file`/`delete_file`）先生成带分块 diff 的提案，不直接落盘 |
+| 名称                                          | 类型 | 说明                                                                                                                  |
+| --------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------- |
+| `TOOLS`                                       | 常量 | 暴露给 Ollama 的函数签名（`list_dir`/`read_file`/`write_file`/`patch_file`/`delete_file`）                            |
+| `actionLabel(name, args)`                     | 导出 | 生成工具调用的中文简短说明                                                                                            |
+| `resolveTarget(args, roots, attachedFiles)`   | 导出 | 根据附件与授权根目录推断省略的 `rootId`/`path`                                                                        |
+| `applyToolDirect(name, args, roots, context)` | 导出 | 提案批准后直接执行写盘并调用 `markAiWrite` 标记来源                                                                   |
+| `executeTool(name, args, roots, context)`     | 导出 | 执行工具调用并返回 `{ok, ...}`；写操作（`write_file`/`patch_file`/`delete_file`）先生成带分块 diff 的提案，不直接落盘 |
 
 ### `server/ai/diff.js` — 行级 diff 分块与部分应用
 
@@ -266,11 +284,20 @@
 
 ### `server/ai/proposals.js` — 待确认写盘提案
 
-| 名称                                        | 类型 | 说明                                                                       |
-| ------------------------------------------- | ---- | -------------------------------------------------------------------------- |
-| `createProposal({...})`                     | 导出 | 创建含 `hunks`/`before`/`diff` 的提案，TTL 10 分钟                         |
-| `approveProposal(id, context, selectedIds)` | 导出 | 写盘前重新比对磁盘内容防止覆盖人工改动，仅应用选中的 hunks，否则执行原工具 |
-| `discardProposal(id)`                       | 导出 | 丢弃提案                                                                   |
+| 名称                                            | 类型 | 说明                                                                                 |
+| ----------------------------------------------- | ---- | ------------------------------------------------------------------------------------ |
+| `createProposal({...})`                         | 导出 | 创建含 `hunks`/`before`/`diff` 的提案，TTL 10 分钟                                   |
+| `getProposal(id)`                               | 导出 | 按 ID 获取未过期提案                                                                 |
+| `approveProposal(id, context, selectedHunkIds)` | 导出 | 写盘前重新校验授权、只读与磁盘内容防止覆盖人工改动，仅应用选中 hunks，否则执行原工具 |
+| `discardProposal(id)`                           | 导出 | 丢弃提案                                                                             |
+
+### `server/ai/write-source.js` — AI 写盘来源标记
+
+| 名称                                    | 类型 | 说明                                                                  |
+| --------------------------------------- | ---- | --------------------------------------------------------------------- |
+| `markAiWrite(rootId, relPath)`          | 导出 | 登记一次 AI 写盘（`rootId:relPath -> 时间戳`）                        |
+| `consumeAiWrite(rootId, relPath, win?)` | 导出 | 消费标记，8 秒窗口内返回 `true` 并清除，供 watcher 附带 `source:'ai'` |
+| `clearAiWrites()`                       | 导出 | 清空标记（供测试）                                                    |
 
 ---
 
@@ -278,16 +305,16 @@
 
 各模块统一导出 `register*Routes(app)` 或 `registerTerminalWs(server)` 完成挂载。
 
-| 文件           | 导出方法                       | 注册接口                                                                                          |
-| -------------- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `health.js`    | `registerHealthRoutes(app)`    | `GET /api/health`                                                                                 |
-| `git.js`       | `registerGitRoutes(app)`       | `GET /api/git/status`、`GET /api/git/changes`、`GET /api/git/diff`、`POST /api/git/stage          | unstage | restore | commit` |
-| `workspace.js` | `registerWorkspaceRoutes(app)` | `GET /api/workspace`、`POST/PATCH/DELETE /api/workspace/roots[/:id]`、`POST /api/workspace/switch | create  | rename  | delete` |
-| `fs.js`        | `registerFsRoutes(app)`        | `GET /api/fs/browse                                                                               | tree    | file    | image   | absolute`、`PUT/DELETE /api/fs/file`、`POST /api/fs/dir | rename | open-terminal`、`DELETE /api/fs/path` |
-| `search.js`    | `registerSearchRoutes(app)`    | `POST /api/fs/search`、`POST /api/fs/replace`                                                     |
-| `events.js`    | `registerEventRoutes(app)`     | `GET /api/events`（SSE，关闭时解绑监听）                                                          |
-| `ai.js`        | `registerAiRoutes(app)`        | `GET /api/ai/models`、`POST /api/ai/chat`                                                         |
-| `terminal.js`  | `registerTerminalWs(server)`   | `WS /api/terminal/ws`（含内部辅助 `isLocalAddress`、`isLocalOrigin`、`send`）                     |
+| 文件           | 导出方法                       | 注册接口                                                                                                                                                                                                   |
+| -------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `health.js`    | `registerHealthRoutes(app)`    | `GET /api/health`（返回 `{ok:true, token}`）                                                                                                                                                               |
+| `git.js`       | `registerGitRoutes(app)`       | `GET /api/git/status`、`GET /api/git/changes`、`GET /api/git/diff`、`POST /api/git/stage`、`/api/git/unstage`、`/api/git/restore`、`/api/git/commit`                                                       |
+| `workspace.js` | `registerWorkspaceRoutes(app)` | `GET /api/workspace`、`POST/PATCH/DELETE /api/workspace/roots[/:id]`、`POST /api/workspace/switch`、`/api/workspace/create`、`/api/workspace/rename`、`/api/workspace/delete`                              |
+| `fs.js`        | `registerFsRoutes(app)`        | `GET /api/fs/browse`、`/api/fs/tree`、`/api/fs/file`、`/api/fs/image`、`/api/fs/absolute`、`PUT/DELETE /api/fs/file`、`POST /api/fs/dir`、`/api/fs/rename`、`/api/fs/open-terminal`、`DELETE /api/fs/path` |
+| `search.js`    | `registerSearchRoutes(app)`    | `POST /api/fs/search`、`POST /api/fs/replace`（客户端断开时中止扫描）                                                                                                                                      |
+| `events.js`    | `registerEventRoutes(app)`     | `GET /api/events`（SSE：`file-change`/`git-change`/`root-added`/`root-removed`/`workspace-*`，关闭时解绑监听）                                                                                             |
+| `ai.js`        | `registerAiRoutes(app)`        | `GET /api/ai/models`、`POST /api/ai/chat`、`POST /api/ai/proposals/:id/approve`、`/api/ai/proposals/:id/discard`                                                                                           |
+| `terminal.js`  | `registerTerminalWs(server)`   | `WS /api/terminal/ws`（含内部辅助 `isLocalAddress`、`isLocalOrigin`、`send`）                                                                                                                              |
 
 ---
 
@@ -295,40 +322,53 @@
 
 ### `src/main.jsx` — 应用入口
 
-挂载 `<App />` 到 `#root`，导入 `styles.css`。
+设置 `document.documentElement.dataset.theme`、`initToastBridge()`、`bootstrapAuth()`，挂载 `<App />`，导入 `styles.css`。
 
 ### `src/App.jsx` — 根组件与布局
 
-垂直 `PanelGroup` 嵌套水平三栏 + 底部终端面板，订阅 SSE 事件并注册全局快捷键。
-
-| 方法               | 类型 | 说明                                                                                                                              |
-| ------------------ | ---- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `App()`            | 组件 | 顶层布局；`useEffect` 加载工作区、补检标签、订阅 `root-added`/`root-removed`/`file-change` 并注册 `Ctrl+B`/`Ctrl+Alt+B`/`Ctrl+\`` |
-| `toggleLeft()`     | 内部 | 折叠/展开左侧面板                                                                                                                 |
-| `toggleRight()`    | 内部 | 折叠/展开右侧面板                                                                                                                 |
-| `toggleTerminal()` | 内部 | 折叠/展开底部终端面板                                                                                                             |
+| 方法                                  | 类型 | 说明                                                                                                                                                                                                                      |
+| ------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `App()`                               | 组件 | 顶层布局；加载工作区与 `hydrateTabs`/`reconcileAllTabs`、订阅 `root-added`/`root-removed`/`workspace-*`/`file-change`（含重连补齐）、注册 `Ctrl+B`/`Ctrl+Alt+B`/`Ctrl+反引号`/`Cmd+P`/F1/`?` 快捷键、装配 `buildCommands` |
+| `toggleLeft()`                        | 内部 | 折叠/展开左侧面板                                                                                                                                                                                                         |
+| `toggleRight()`                       | 内部 | 折叠/展开右侧面板                                                                                                                                                                                                         |
+| `toggleTerminal()`                    | 内部 | 折叠/展开底部终端面板                                                                                                                                                                                                     |
+| `emitLeftTab` / `emitTerminalCommand` | 内部 | 派发 `workbench:left-tab` / `workbench:terminal-command` 供命令面板驱动子组件                                                                                                                                             |
 
 ### `src/api.js` — HTTP/SSE/流式请求封装
 
-失败时在 `Error` 上附加 `status` 与 `data`（响应体）。
+失败时在 `Error` 上附加 `status` 与 `data`，并经 `notify` 推送统一通知（`{silent}` 或 409 抑制）。
 
-| 方法                          | 类型 | 说明                                                                                                     |
-| ----------------------------- | ---- | -------------------------------------------------------------------------------------------------------- |
-| `request(url, options)`       | 内部 | 统一 `fetch` 封装与错误处理                                                                              |
-| `apiGet(url)`                 | 导出 | GET 请求                                                                                                 |
-| `apiPost(url, body, signal)`  | 导出 | POST JSON 请求，支持传入 `AbortSignal` 取消请求；错误经统一出口推送通知，支持 `{silent}` 抑制            |
-| `apiPut(url, body)`           | 导出 | PUT JSON 请求                                                                                            |
-| `apiPatch(url, body)`         | 导出 | PATCH JSON 请求                                                                                          |
-| `apiDelete(url, body?)`       | 导出 | DELETE 请求                                                                                              |
-| `subscribeEvents(handlers)`   | 导出 | 建立 `/api/events` EventSource 并按事件名分发                                                            |
-| `streamChat(body, callbacks)` | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onToolCall/onToolResult/onDone/onError/onAbort`，支持 `signal` |
+| 方法                                               | 类型 | 说明                                                                                                                           |
+| -------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `bootstrapAuth()` / `getAuthToken()`               | 导出 | 从 `/api/health` 获取并缓存鉴权 token（sessionStorage），供 REST/SSE/WS 使用                                                   |
+| `request(url, options)`                            | 内部 | 统一 `fetch` 封装、token 注入与错误处理                                                                                        |
+| `apiGet(url, opts)`                                | 导出 | GET 请求                                                                                                                       |
+| `apiPost(url, body, signal, opts)`                 | 导出 | POST JSON 请求，支持 `AbortSignal` 取消请求                                                                                    |
+| `apiPut(url, body, opts)`                          | 导出 | PUT JSON 请求                                                                                                                  |
+| `apiPatch(url, body, opts)`                        | 导出 | PATCH JSON 请求                                                                                                                |
+| `apiDelete(url, body?, opts?)`                     | 导出 | DELETE 请求                                                                                                                    |
+| `subscribeEvents(handlers, {onOpen, onReconnect})` | 导出 | 建立带 token 的 `/api/events` EventSource 并按事件名分发，重连时触发 `onReconnect` 补齐状态                                    |
+| `streamChat(body, callbacks)`                      | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onThinking/onToolCall/onToolResult/onProposal/onDone/onError/onAbort`，支持 `signal` |
 
 ### `src/editor/setup.js` — CodeMirror 6 工厂
 
-| 方法                                                                      | 类型 | 说明                                                                                                                   |
-| ------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------- |
-| `getLangExt(language)`                                                    | 内部 | 按语言返回对应 CodeMirror 语言扩展                                                                                     |
-| `createEditor(container, {content, language, onChange, large, readOnly})` | 导出 | 创建 `EditorView`，通过 `updateListener` 把文档变化回调给调用方；`large=true` 时跳过 `basicSetup` 与语言解析并支持只读 |
+| 方法                                                                             | 类型 | 说明                                                                                                                                            |
+| -------------------------------------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getLangExt(language)`                                                           | 内部 | 按语言返回对应 CodeMirror 语言扩展                                                                                                              |
+| `createEditor(container, {content, language, onChange, large, readOnly, theme})` | 导出 | 创建 `EditorView`，`large=true` 时跳过 `basicSetup` 与语言解析并支持只读；`theme='light'` 用 `defaultHighlightStyle` 与浅色主题，否则 `oneDark` |
+
+### `src/editor/format.js` — 前端代码格式化
+
+| 方法                                                      | 类型 | 说明                                                                                                                                |
+| --------------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `formatContent({content, language, indent=2})`            | 导出 | JSON 用 `JSON.stringify`；JS/CSS/Markdown/HTML/XML 动态加载 Prettier standalone 与对应插件；Python 明确报错不支持；未知语言原样返回 |
+| `formatJson(content, indent)` / `formatWithPrettier(...)` | 内部 | 格式化实现                                                                                                                          |
+
+### `src/editor/diff.js` — 最小变更计算
+
+| 方法                               | 类型 | 说明                                                                      |
+| ---------------------------------- | ---- | ------------------------------------------------------------------------- |
+| `minimalChanges(oldText, newText)` | 导出 | 计算公共前缀/后缀，返回 `{from, to, insert}` 供外部重载时局部替换以保光标 |
 
 ### `src/editor/large-file.js` — 大文件与目录分页工具
 
@@ -345,41 +385,41 @@
 
 ### `src/store/workspaceStore.js` — 工作区状态
 
-状态：`roots`、`activeRootId`、`treeCache`、`treeVersion`、`loaded`。
+状态：`roots`、`activeRootId`、`workspaces`、`activeWorkspaceId`、`treeCache`、`treeVersion`、`loaded`。
 
-| 方法                                 | 类型   | 说明                                                  |
-| ------------------------------------ | ------ | ----------------------------------------------------- |
-| `load()`                             | Action | 拉取 `/workspace` 初始化 roots                        |
-| `addRoot(payload)`                   | Action | 添加工作目录并维护 `activeRootId`                     |
-| `updateRoot(id, patch)`              | Action | 更新指定根目录属性                                    |
-| `removeRoot(id)`                     | Action | 移除根目录并维护 `activeRootId`                       |
-| `loadDir(rootId, relPath)`           | Action | 加载并缓存目录列表                                    |
-| `getDir(rootId, relPath)`            | Action | 读取缓存的目录列表                                    |
-| `invalidateTree(rootId, relPath='')` | Action | 清除指定目录及子目录缓存并递增 `treeVersion` 触发重载 |
+| 方法                                                | 类型   | 说明                                                  |
+| --------------------------------------------------- | ------ | ----------------------------------------------------- |
+| `load()`                                            | Action | 拉取 `/workspace` 初始化 roots 与工作区列表           |
+| `addRoot(payload)`                                  | Action | 添加工作目录并维护 `activeRootId`                     |
+| `updateRoot(id, patch)`                             | Action | 更新指定根目录属性                                    |
+| `removeRoot(id)`                                    | Action | 移除根目录并维护 `activeRootId`                       |
+| `switchWorkspace(id)` / `createWorkspace(name)`     | Action | 切换/新建工作区并清空树缓存                           |
+| `renameWorkspace(id, name)` / `deleteWorkspace(id)` | Action | 重命名/删除工作区                                     |
+| `loadDir(rootId, relPath)`                          | Action | 加载并缓存目录列表                                    |
+| `getDir(rootId, relPath)`                           | Action | 读取缓存的目录列表                                    |
+| `invalidateTree(rootId, relPath='')`                | Action | 清除指定目录及子目录缓存并递增 `treeVersion` 触发重载 |
 
 ### `src/store/editorStore.js` — 编辑器标签与冲突状态
 
 状态：`tabs`、`activeKey`、`pendingJump`；模块级 `pendingSaves`、`inflightChecks`、`saveTimer`。
 
-| 方法                                                    | 类型   | 说明                                                                            |
-| ------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
-| `loadEditor()`                                          | 内部   | 从 localStorage 恢复标签并补齐 `diskContent`/`reloadVersion` 字段               |
-| `isImage(name)`                                         | 内部   | 按扩展名判断是否为图片                                                          |
-| `detectLang(name)`                                      | 内部   | 按扩展名推断 CodeMirror 语言                                                    |
-| `saveEditor()`                                          | 内部   | 防抖持久化标签（剔除 `conflict` 字段）                                          |
-| `openFile(rootId, relPath, line)`                       | Action | 打开或激活标签，图片不请求文本内容，支持 `pendingJump` 行跳转                   |
-| `setActive(key)`                                        | Action | 设置激活标签                                                                    |
-| `updateContent(key, content)`                           | Action | 更新内容并标脏                                                                  |
-| `save(key, {force})`                                    | Action | 保存文件；默认带 `expectedContent` 做并发校验，409 时记录冲突，`force` 强制覆盖 |
-| `markConflict(key, diskContent, deleted)`               | Action | 标记标签存在外部修改冲突                                                        |
-| `reloadFromDisk(key, diskContent)`                      | Action | 用磁盘内容重载标签并递增 `reloadVersion`                                        |
-| `handleExternalChange(rootId, relPath)`                 | Action | 处理 `file-change`：区分自身保存、自动重载与标记冲突                            |
-| `reconcileAllTabs()`                                    | Action | 启动时对恢复的标签逐一做磁盘同步检查                                            |
-| `resolveConflict(key, choice)`                          | Action | 解决冲突（`keep-local` 覆盖磁盘 / `use-disk` 放弃本地）                         |
-| `close(key)`                                            | Action | 关闭单个标签（复用 `closeTabs`）                                                |
-| `closeTabs(keys)`                                       | Action | 批量关闭并维护 `activeKey`（优先切到右侧最近标签）                              |
-| `closeByPath(rootId, relPath)`                          | Action | 按路径关闭标签及其子路径标签（删除时调用）                                      |
-| `renameByPath(rootId, oldRelPath, newRelPath, newName)` | Action | 重命名时同步已打开标签的 key/path/name                                          |
+| 方法                                                    | 类型          | 说明                                                                            |
+| ------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------- |
+| `loadEditor()` / `hydrateTabs()`                        | 内部 / Action | 从 localStorage 恢复标签并补齐 `diskContent`/`reloadVersion`，启动补检          |
+| `isImage(name)` / `detectLang(name)`                    | 内部          | 按扩展名判断图片 / 推断 CodeMirror 语言                                         |
+| `saveEditor()` / `serializeEditor()`                    | 内部 / 导出   | 防抖持久化标签（剔除 `conflict` 字段）                                          |
+| `openFile(rootId, relPath, line)`                       | Action        | 打开或激活标签，图片不请求文本内容，支持 `pendingJump` 行跳转                   |
+| `setActive(key)`                                        | Action        | 设置激活标签                                                                    |
+| `updateContent(key, content)`                           | Action        | 更新内容并标脏                                                                  |
+| `save(key, {force})`                                    | Action        | 保存文件；默认带 `expectedContent` 做并发校验，409 时记录冲突，`force` 强制覆盖 |
+| `markConflict(key, diskContent, deleted, source)`       | Action        | 标记标签存在外部修改冲突（区分 `ai`/`external` 来源）                           |
+| `reloadFromDisk(key, diskContent)`                      | Action        | 用磁盘内容重载标签并递增 `reloadVersion`                                        |
+| `handleExternalChange(rootId, relPath, source)`         | Action        | 处理 `file-change`：区分自身保存、自动重载与标记冲突                            |
+| `reconcileAllTabs()`                                    | Action        | 启动时/重连后对标签逐一做磁盘同步检查                                           |
+| `resolveConflict(key, choice)`                          | Action        | 解决冲突（`keep-local` 覆盖磁盘 / `use-disk` 放弃本地）                         |
+| `close(key)` / `closeTabs(keys)`                        | Action        | 关闭单个/批量标签并维护 `activeKey`（优先切到右侧最近标签）                     |
+| `closeByPath(rootId, relPath)`                          | Action        | 按路径关闭标签及其子路径标签（删除时调用）                                      |
+| `renameByPath(rootId, oldRelPath, newRelPath, newName)` | Action        | 重命名时同步已打开标签的 key/path/name                                          |
 
 ### `src/store/toastStore.js` — 统一通知中心
 
@@ -391,25 +431,28 @@
 
 ### `src/store/themeStore.js` — 主题偏好
 
-`getInitialTheme()` 从 localStorage 读取（默认 `dark`），`setTheme()`/`toggle()` 持久化并同步 `document.documentElement.dataset.theme` 与 `workbench:theme-change` 事件；`src/styles.css` 以 CSS 变量定义深浅两套配色，CodeMirror 与 xterm 按主题同步。
+| 名称                       | 类型   | 说明                                                                                               |
+| -------------------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `getInitialTheme()`        | 导出   | 从 localStorage `workbench.theme` 读取（默认 `dark`）                                              |
+| `useThemeStore.setTheme()` | Action | 归一化并持久化主题，同步 `document.documentElement.dataset.theme` 与 `workbench:theme-change` 事件 |
+| `useThemeStore.toggle()`   | Action | 在 `dark`/`light` 间切换                                                                           |
+
+`src/styles.css` 以 CSS 变量定义深浅两套配色，CodeMirror 与 xterm 按主题同步。
 
 ### `src/store/aiStore.js` — AI 对话状态
 
-状态：`messages`、`streaming`、`status`、`models`、`model`、`modelsError`、`loadingModels`、`panelTab`、`attachedFiles`。
+状态：`messages`、`streaming`、`status`、`models`、`model`、`modelsError`、`loadingModels`、`panelTab`、`attachedFiles`、`proposals`。
 
-| 方法                      | 类型   | 说明                                                                                       |
-| ------------------------- | ------ | ------------------------------------------------------------------------------------------ |
-| `loadMessages()`          | 内部   | 从 localStorage 恢复对话历史                                                               |
-| `saveMessages()`          | 内部   | 防抖持久化对话历史                                                                         |
-| `setPanelTab(panelTab)`   | Action | 切换「AI 对话 / 工作目录」标签                                                             |
-| `attachFile(file)`        | Action | 添加附件文件（按 key 去重）                                                                |
-| `removeAttachedFile(key)` | Action | 移除单个附件                                                                               |
-| `clearAttachedFiles()`    | Action | 清空附件                                                                                   |
-| `clearMessages()`         | Action | 清空对话历史并移除本地存储                                                                 |
-| `loadModels()`            | Action | 加载 Ollama 模型列表并恢复选中模型                                                         |
-| `setModel(name)`          | Action | 设置并持久化选中模型                                                                       |
-| `send(content, context)`  | Action | 发送消息并通过 `streamChat` 处理思考/回答/工具/错误事件，以 `AbortController` 管理当前请求 |
-| `stop()`                  | Action | 中止当前生成与工具循环，复位 `streaming` 并提示「已停止生成」                              |
+| 方法                                                                                           | 类型        | 说明                                                                                            |
+| ---------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
+| `loadMessages()` / `saveMessages()` / `trimMessages()`                                         | 内部 / 导出 | 恢复、防抖持久化与裁剪对话历史（最多 60 条 / 500KB）                                            |
+| `setPanelTab(panelTab)`                                                                        | Action      | 切换「AI 对话 / 工作目录」标签                                                                  |
+| `attachFile(file)` / `removeAttachedFile(key)` / `clearAttachedFiles()`                        | Action      | 附件增删                                                                                        |
+| `clearMessages()`                                                                              | Action      | 清空对话历史并移除本地存储                                                                      |
+| `loadModels()` / `setModel(name)`                                                              | Action      | 加载 Ollama 模型列表 / 设置并持久化选中模型                                                     |
+| `removeProposal(id)` / `approveProposal(id, context, selectedHunkIds)` / `discardProposal(id)` | Action      | 管理待确认提案的逐块批准与丢弃                                                                  |
+| `send(content, context)`                                                                       | Action      | 发送消息并通过 `streamChat` 处理思考/回答/工具/提案/错误事件，以 `AbortController` 管理当前请求 |
+| `stop()`                                                                                       | Action      | 中止当前生成与工具循环，复位 `streaming` 并提示「已停止生成」                                   |
 
 ---
 
@@ -417,24 +460,19 @@
 
 ### `LeftPanel.jsx` — 左侧标签容器
 
-`LeftPanel()`：在「项目」与「搜索」间切换，支持 `Ctrl+Shift+F` 直接切到搜索。
+`LeftPanel()`：在「项目」「搜索」「Git」间切换，支持 `Ctrl+Shift+F` 直接切到搜索；监听 `workbench:left-tab` 供命令面板切换标签。
 
 ### `FileTree.jsx` — 多根目录文件树
 
-包含 Git 状态着色、工具栏（新建/刷新）与右键菜单（新建、重命名、删除、复制相对/绝对路径、在终端中打开）。
+包含 Git 状态着色、工具栏、右键菜单与变更防抖/定时刷新。
 
-| 方法/组件                                                        | 类型 | 说明                                                                                    |
-| ---------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------------- |
-| `buildDirStatus(statuses)`（`src/components/git-status-map.js`） | 导出 | 一次性向上聚合各级祖先目录的 Git 状态，按优先级取最高，避免逐个目录全量扫描             |
-| `DirChildren` 分页                                               | 组件 | 单目录按 `FILE_TREE_PAGE_SIZE=200` 分批渲染，提供「显示更多」按钮                       |
-| `joinRel(dir, name)`                                             | 内部 | 拼接相对路径                                                                            |
-| `dirOf(relPath)`                                                 | 内部 | 取父目录相对路径                                                                        |
-| `copyText(text)`                                                 | 内部 | 写入剪贴板（含 `execCommand` 回退）                                                     |
-| `menuItemsFor(target)`                                           | 内部 | 按目标类型与只读属性生成右键菜单项                                                      |
-| `FileTree()`                                                     | 组件 | 订阅 `file-change` 刷新 Git 状态与目录缓存，管理菜单/弹窗/提示状态与 `actions` 操作集合 |
-| `RootNode(...)`                                                  | 组件 | 根节点行与展开控制                                                                      |
-| `DirChildren(...)`                                               | 组件 | 按 `treeCache` 与 `treeVersion` 懒加载并渲染目录子项                                    |
-| `TreeNode(...)`                                                  | 组件 | 文件/目录行，处理单击打开、双击附加 AI、右键菜单与 Git 标记                             |
+| 方法/组件                                                        | 类型 | 说明                                                                                                                                       |
+| ---------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `buildDirStatus(statuses)`（`src/components/git-status-map.js`） | 导出 | 一次性向上聚合各级祖先目录的 Git 状态，按优先级取最高，避免逐个目录全量扫描                                                                |
+| `joinRel(dir, name)` / `dirOf(relPath)`                          | 内部 | 拼接相对路径 / 取父目录相对路径                                                                                                            |
+| `copyText(text)` / `menuItemsFor(target)`                        | 内部 | 写入剪贴板（含回退）/ 按目标类型与只读属性生成右键菜单项                                                                                   |
+| `FileTree()`                                                     | 组件 | 订阅 `file-change`（600ms 防抖刷新 Git 状态与目录缓存）与 `git-change`（300ms 防抖），窗口 focus/可见性与 60s 定时刷新，管理菜单/弹窗/提示 |
+| `RootNode(...)` / `DirChildren(...)` / `TreeNode(...)`           | 组件 | 根节点、按 `treeCache`/`treeVersion` 懒加载并分页渲染目录子项、文件/目录行交互与 Git 标记                                                  |
 
 ### `GitPanel.jsx` — Git 变更与提交面板
 
@@ -442,24 +480,22 @@
 
 ### `SearchPanel.jsx` — 全局搜索与替换
 
-| 方法/组件                       | 类型 | 说明                                                                    |
-| ------------------------------- | ---- | ----------------------------------------------------------------------- |
-| `SearchPanel()`                 | 组件 | 搜索框、`Aa`/`ab`/`.*` 选项、路径筛选、替换行、按文件分组折叠与命中高亮 |
-| `buildParams()`                 | 内部 | 组装通用搜索参数                                                        |
-| `doSearch()`                    | 内部 | 调用 `/fs/search`（防抖 250ms）                                         |
-| `openMatch(file, match)`        | 内部 | 打开文件并跳到命中行                                                    |
-| `handleReplaceOne(file, match)` | 内部 | 替换单条命中后重新搜索                                                  |
-| `handleReplaceAll()`            | 内部 | 全部替换后重新搜索                                                      |
-| `HighlightedLine({match})`      | 组件 | 渲染命中行并高亮 `<mark>` 片段                                          |
+| 方法/组件                               | 类型 | 说明                                                                                                  |
+| --------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
+| `SearchPanel()`                         | 组件 | 搜索框、`Aa`/`ab`/`.*` 选项、路径筛选、替换行、按文件分组折叠与命中高亮；`AbortController` 取消旧请求 |
+| `buildParams()` / `doSearch()`          | 内部 | 组装通用搜索参数 / 调用 `/fs/search`（防抖 250ms，带中止）                                            |
+| `openMatch(file, match)`                | 内部 | 打开文件并跳到命中行                                                                                  |
+| `handleReplaceOne` / `handleReplaceAll` | 内部 | 单条/全部替换后重新搜索                                                                               |
+| `HighlightedLine({match})`              | 组件 | 渲染命中行并高亮 `<mark>` 片段                                                                        |
 
-### `EditorArea.jsx` — 编辑器与标签栏
+### `EditorArea.jsx` — 编辑器、标签栏与格式化工具
 
-| 方法/组件                             | 类型 | 说明                                                                            |
-| ------------------------------------- | ---- | ------------------------------------------------------------------------------- |
-| `EditorArea()`                        | 组件 | 标签栏（含右键菜单）、文本/图片编辑器切换、`ConflictDialog` 挂载                |
-| `runMenuAction(action)`               | 内部 | 执行「关闭/关闭所有/关闭其他/关闭左侧/关闭右侧」                                |
-| `ImageViewer({tab})`                  | 组件 | 图片二进制流预览，带版本号防缓存                                                |
-| `CodeEditor({tab, onChange, onSave})` | 组件 | CodeMirror 6 容器，处理 `Ctrl+S`、外部文档同步（不标脏）与 `pendingJump` 行跳转 |
+| 方法/组件                             | 类型 | 说明                                                                                                                                         |
+| ------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EditorArea()`                        | 组件 | 标签栏（含右键菜单）、文本/图片编辑器切换、`ConflictDialog` 挂载                                                                             |
+| `runMenuAction(action)`               | 内部 | 执行「关闭/关闭所有/关闭其他/关闭左侧/关闭右侧」                                                                                             |
+| `ImageViewer({tab})`                  | 组件 | 图片二进制流预览，带版本号防缓存                                                                                                             |
+| `CodeEditor({tab, onChange, onSave})` | 组件 | CodeMirror 6 容器，处理 `Ctrl+S`、外部文档同步（`minimalChanges` 不标脏）、`pendingJump` 行跳转、格式化按钮与 `Shift+Alt+F` 快捷键、主题切换 |
 
 ### `ConflictDialog.jsx` — 保存冲突弹窗与差异视图
 
@@ -471,28 +507,26 @@
 
 ### `ProposalDialog.jsx` — AI 写盘提案分块确认
 
-`ProposalDialog({proposals, onApprove, onDiscard})`：逐块渲染 `hunks` 的增删行与统计，支持逐块勾选、全选/全不选，仅把选中分块 ID 传给 `approveProposal`。
+`ProposalCard({proposal, onApprove, onDiscard})` / `ProposalDialog({proposals, onApprove, onDiscard})`：逐块渲染 `hunks` 的增删行与统计，支持逐块勾选、全选/全不选，仅把选中分块 ID 传给 `approveProposal`。
 
 ### `commands.js` / `CommandPalette.jsx` — 命令面板与快捷键帮助
 
-`SHORTCUTS` 集中列出实际快捷键；`buildCommands(actions)` 汇总可执行命令（含工作区切换）；`filterCommands` 支持子串/子序列模糊匹配；`CommandPalette` 支持 ↑↓/Enter/Esc 与快捷键帮助视图。
+`SHORTCUTS` 集中列出实际快捷键；`matchCommand`/`filterCommands` 支持子串与子序列模糊匹配；`buildCommands(actions)` 汇总面板切换、目录树/搜索/Git 标签、保存、终端新建/分屏、主题切换、工作区切换与帮助；`CommandPalette` 支持 ↑↓/Enter/Esc 与快捷键帮助视图。
 
 ### `AIPanel.jsx` — AI 对话面板
 
-| 方法/组件           | 类型 | 说明                                                                                   |
-| ------------------- | ---- | -------------------------------------------------------------------------------------- |
-| `formatSize(bytes)` | 内部 | 格式化模型体积（MB/GB）                                                                |
-| `AIPanel()`         | 组件 | 「AI 对话 / 工作目录」切换、对话消息流、模型选择器、附件区与上下文组装（`handleSend`） |
+| 方法/组件           | 类型 | 说明                                                                                             |
+| ------------------- | ---- | ------------------------------------------------------------------------------------------------ |
+| `formatSize(bytes)` | 内部 | 格式化模型体积（MB/GB）                                                                          |
+| `AIPanel()`         | 组件 | 「AI 对话 / 工作目录」切换、对话消息流、模型选择器、附件区、提案确认与上下文组装（`handleSend`） |
 
-### `WorkspaceRootsPanel.jsx` — 工作目录管理面板
+### `WorkspaceRootsPanel.jsx` — 工作区与工作目录管理面板
 
-| 方法/组件                    | 类型 | 说明                                                           |
-| ---------------------------- | ---- | -------------------------------------------------------------- |
-| `joinBrowsePath(base, name)` | 内部 | 兼容 Windows 盘符与 POSIX 的路径拼接                           |
-| `WorkspaceRootsPanel()`      | 组件 | 浏览选择并添加工作目录，配置 `AI 上下文`/`只读` 开关，移除目录 |
-| `handleBrowse(path)`         | 内部 | 调用 `/fs/browse` 浏览目录                                     |
-| `handleConfirmAdd()`         | 内部 | 确认添加当前浏览目录                                           |
-| `openAdd()`                  | 内部 | 打开添加表单并初始化浏览路径                                   |
+| 方法/组件                                       | 类型 | 说明                                                                                                  |
+| ----------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
+| `joinBrowsePath(base, name)`                    | 内部 | 兼容 Windows 盘符与 POSIX 的路径拼接                                                                  |
+| `WorkspaceRootsPanel()`                         | 组件 | 工作区选择器（新建/重命名/删除/切换）、浏览选择并添加工作目录、配置 `AI 上下文`/`只读` 开关、移除目录 |
+| `handleBrowse` / `handleConfirmAdd` / `openAdd` | 内部 | 调用 `/fs/browse` 浏览目录 / 确认添加 / 打开添加表单并初始化浏览路径                                  |
 
 ### `ToastContainer.jsx` — 通知展示容器
 
@@ -500,10 +534,11 @@
 
 ### `TerminalSession.jsx` — 单个终端会话
 
-| 方法/组件                                                | 类型 | 说明                                                                                                                                |
-| -------------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `decodeOsc7Path(raw)` / `extractCwd(data, carry)`        | 内部 | 将 OSC 7 file URI 还原为本地路径并跨 chunk 解析，返回 `{cwd, carry}`                                                                |
-| `TerminalSession({sessionId, visible, restartKey, ...})` | 组件 | 创建独立 xterm.js（Fit/WebGL/WebLinks、CJK 等宽字体、深色主题），连接 `/api/terminal/ws?sid=...`，转发输入/尺寸/cwd；折叠时保持连接 |
+| 方法/组件                                                       | 类型        | 说明                                                                                                                                  |
+| --------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `decodeOsc7Path(raw)` / `extractCwd(data, carry)`               | 内部 / 导出 | 将 OSC 7 file URI 还原为本地路径并跨 chunk 解析，返回 `{cwd, carry}`                                                                  |
+| `DARK_THEME` / `LIGHT_THEME`                                    | 常量        | xterm 深浅两套配色                                                                                                                    |
+| `TerminalSession({sessionId, visible, theme, restartKey, ...})` | 组件        | 创建独立 xterm.js（Fit/WebGL/WebLinks、CJK 等宽字体、按主题配色），连接 `/api/terminal/ws?sid=...`，转发输入/尺寸/cwd；折叠时保持连接 |
 
 ### `terminalSessions.js` — 会话列表状态转换
 
@@ -511,21 +546,21 @@
 
 ### `TerminalPanel.jsx` — 底部多会话/分屏终端面板
 
-`TerminalPanel({collapsed, onToggle})`：管理多个 `TerminalSession` 标签（新建/切换/关闭）与左右分屏，提供重启/清屏/收起按钮。
+`TerminalPanel({collapsed, onToggle})`：管理多个 `TerminalSession` 标签（新建/切换/关闭）与左右分屏，提供重启/清屏/收起按钮，订阅 `workbench:terminal-command` 与 `themeStore`。
 
 ---
 
 ## 八、汇总统计
 
-| 分类           | 文件数 | 说明                                                                       |
-| -------------- | ------ | -------------------------------------------------------------------------- |
-| 后端入口与配置 | 2      | `index.js`、`config.js`                                                    |
-| 构建配置       | 1      | `vite.config.js`                                                           |
-| 后端服务层     | 11     | 工作区、路径护栏、监听、Git、搜索、文件服务、终端等                        |
-| AI 模块        | 6      | 编排、通信、提示词、解析、工具、聚合出口                                   |
-| 后端路由       | 8      | REST、SSE、WebSocket                                                       |
-| 前端入口与工具 | 5      | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`editor/large-file.js` |
-| 前端状态管理   | 3      | `workspaceStore`、`editorStore`、`aiStore`                                 |
-| 前端组件       | 8      | 左侧、搜索、编辑、冲突、AI、工作目录、终端等（含 `git-status-map.js`）     |
+| 分类           | 文件数 | 说明                                                                                                                                          |
+| -------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js` |
+| 构建配置       | 1      | `vite.config.js`                                                                                                                              |
+| 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                 |
+| AI 模块        | 9      | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、聚合出口                                                                                |
+| 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                          |
+| 前端入口与工具 | 7      | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`                                                   |
+| 前端状态管理   | 5      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`                                                                        |
+| 前端组件       | 16     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`）                 |
 
-合计 45 个 JS/JSX 源文件。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
+合计 67 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 9 + 路由 8 = `server/` 38 个；前端入口与工具 7 + 状态管理 5 + 组件 16 = `src/` 28 个；`vite.config.js` 1 个）；对应 26 个测试文件、122 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
