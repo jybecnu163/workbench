@@ -242,6 +242,7 @@ server/
 | POST   | `/api/workspace/switch \| create \| rename \| delete` | 工作区切换/新建/重命名/删除，同步监听并广播 `workspace-switched`/`workspace-renamed`              |
 | GET    | `/api/fs/browse?path=`                                | 浏览本机目录，用于添加工作目录弹窗                                                                |
 | GET    | `/api/fs/tree?rootId=&path=`                          | 懒加载目录树（目录在前、文件在后，按 ignore 过滤）                                                |
+| GET    | `/api/fs/index?rootId=`                               | 递归列出根目录全部文件与目录相对路径（供 `@` 引用补全，ignore 过滤、上限 8000）                   |
 | GET    | `/api/fs/file?rootId=&path=`                          | 读取文本文件全文（限制 5MB）                                                                      |
 | PUT    | `/api/fs/file`                                        | 原子写入 `{rootId,path,content,expectedContent?}`；`expectedContent` 不符返回 409 + `diskContent` |
 | DELETE | `/api/fs/file`                                        | 删除单个文件                                                                                      |
@@ -315,7 +316,8 @@ event: error          data: {"message":"..."}
 2. `chat.js` 的 `authorizedRoots` 从服务端 `workspace` 重新读取真实授权（忽略前端伪造的 `includeInAI`），`prompts.js` 构建系统提示与附件预览。
 3. `ollama.js` 以 `stream: true`、`tools: TOOLS` 调用 Ollama `/api/chat`，实时转发 `thinking`/`token`；原生 `tool_calls` 与文本 JSON 兜底解析（`parsers.js`）统一交给 `executeTool`。单次请求有 `OLLAMA_TIMEOUT_MS` 超时，客户端断开或点击「停止生成」时经 `isAborted` 中止。
 4. 工具集：`list_dir`、`read_file`、`write_file`、`patch_file`、`delete_file`、`run_command`，全部受 `path-guard` 与只读限制约束，`write_file` 还有防止内容误删的校验。最多 `MAX_TOOL_ROUNDS` 轮。
-   - 输入框 `/` 触发 `SLASH_COMMANDS` 模板，`@` 触发 `mentions.js` 的统一候选补全（`@file`/`@dir`/`@root`/`@git`/`@search`/`@terminal`/`@run`），共用 `InputCompleter` 弹层；选中后插入 token 并生成可单独移除的 chip，各类上下文分别由 `prompts.js` 的 `buildAttachmentNote`/`buildDirNote`/`buildRootNote`/`buildGitNote`/`buildSearchNote`/`buildTerminalNote` 拼入消息，`Chat` 的 `authorizedRoots` 按 `priorityRoots` 排序但不绕过授权与只读。
+   - 输入框 `/` 触发 `SLASH_COMMANDS` 模板，`@` 触发 `mentions.js` 的统一候选补全（`@file`/`@dir`/`@root`/`@git`/`@search`/`@terminal`/`@run`），共用 `InputCompleter` 弹层；选中后插入 token 并生成可单独移除的 chip，各类上下文分别由 `prompts.js` 的 `buildAttachmentNote`/`buildDirNote`/`buildRootNote`/`buildGitNote`/`buildSearchNote`/`buildTerminalNote` 拼入消息，`Chat` 的 `authorizedRoots` 按 `priorityRoots` 排序但不绕过授权与只读。`@` 补全打开时 `workspaceStore.loadMentionIndex` 按需加载 `GET /api/fs/index` 的扁平文件/目录索引（忽略规则、上限 8000、缓存于 `mentionIndex`），`detectTrigger` 允许 `@` 后含 `/`，`matchPathQuery` 逐段前缀匹配，使 `@file`/`@dir` 可触达任意层级。
+   - 消息列表滚动由 `chatScroll.shouldFollowBottom` 控制：`AIPanel` 仅在用户贴近底部（60px 内）时随流式 `messages` 自动滚到底，上拉阅读历史即暂停跟随并显示「↓ 回到底部」按钮，发送新消息或点击按钮恢复跟随。
    - `run_command` 与 `@run <命令>` 走 `run-command.js`：`parseCommand` 拒绝 shell 元字符、`validateCommand` 校验白名单与危险命令（含 npm/npx 子命令与脚本白名单）、`runCommand` 以 `execFile` 参数数组在授权非只读根目录执行并截断输出（8000 字符 / 10 秒超时），且必须先经提案确认，取消则不执行。
 5. 写操作先生成带 LCS 分块 diff 的提案（`createProposal`，TTL 10 分钟）而非直接落盘；`ProposalDialog` 支持逐块勾选，`approveProposal` 写盘前重新比对磁盘内容防止覆盖人工改动，仅应用选中 hunks。写盘后 `markAiWrite` 登记来源，让 watcher 标记该次 `file-change` 为 `source:'ai'`。
 6. 若模型只输出完整代码块而未调用写工具，`chat.js` 结合 `ACTION_RE` 与附件上下文执行代码块兜底落盘（`AI_CODEBLOCK_FALLBACK=1` 开启）。
