@@ -5,6 +5,7 @@ import {
   collectFileCandidates,
   collectDirCandidates,
   collectRootCandidates,
+  collectGitCandidates,
   buildMentionCandidates,
   removeToken,
 } from '../src/components/mentions.js'
@@ -79,6 +80,17 @@ describe('@ 文件引用补全', () => {
     const roots = [{ id: 'r1', name: 'frontend', path: '/p/frontend' }]
     assert.equal(collectRootCandidates('front', { roots })[0].chip.rootId, 'r1')
     assert.equal(collectRootCandidates('root:front', { roots })[0].token, '@root:frontend')
+  })
+
+  it('collectGitCandidates 生成摘要与单文件 diff 候选', () => {
+    const roots = [{ id: 'r1', name: 'frontend' }]
+    const summary = collectGitCandidates('git', { roots })
+    assert.equal(summary[0].chip.scope, 'summary')
+    const fileScope = collectGitCandidates('git:App', {
+      roots,
+      editorTabs: sources.editorTabs,
+    })
+    assert.ok(fileScope.some(c => c.chip.scope === 'file' && c.chip.git.path === 'src/App.jsx'))
   })
 
   it('removeToken 删除 chip 对应的 token 并清理多余空格', () => {

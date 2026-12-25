@@ -87,6 +87,7 @@ export default function AIPanel() {
       })),
       attachedDirs: attachedRefs.filter(r => r.type === 'dir').map(r => ({ rootId: r.rootId, path: r.path })),
       priorityRoots: attachedRefs.filter(r => r.type === 'root').map(r => r.rootId),
+      git: attachedRefs.find(r => r.type === 'git')?.git || null,
     }
   }
 

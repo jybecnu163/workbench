@@ -100,6 +100,14 @@ export async function gitDiff(rootId, filePath = '', staged = false) {
     return text
 }
 
+/** 获取当前分支与最近一次提交摘要（非 git 仓库时抛错） */
+export async function gitSummary(rootId) {
+    const root = await requireRoot(rootId)
+    const branch = (await runGit(root, ['rev-parse', '--abbrev-ref', 'HEAD'], true)).trim() || '(未提交)'
+    const last = (await runGit(root, ['log', '-1', '--oneline'], true)).trim()
+    return { branch, lastCommit: last || '(无提交)' }
+}
+
 /** 暂存指定文件 */
 export async function gitStage(rootId, paths) {
     const root = await requireRoot(rootId)

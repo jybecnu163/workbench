@@ -6,7 +6,7 @@
 import { getRoot } from '../workspace.js'
 import { ACTION_RE, AI_CODEBLOCK_FALLBACK, MAX_TOOL_ROUNDS } from '../config.js'
 import { AbortError, createSender, listModels, streamOnce } from './ollama.js'
-import { buildAttachmentNote, buildDirNote, buildRootNote, buildSystemPrompt } from './prompts.js'
+import { buildAttachmentNote, buildDirNote, buildGitNote, buildRootNote, buildSystemPrompt } from './prompts.js'
 import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
 import { logAiCall } from '../logger.js'
@@ -72,6 +72,7 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
         if (context?.attachedFiles?.length) notes.push(await buildAttachmentNote(context, roots))
         if (context?.attachedDirs?.length) notes.push(await buildDirNote(context, roots))
         if (context?.priorityRoots?.length) notes.push(await buildRootNote(context, roots))
+        if (context?.git) notes.push(await buildGitNote(context, roots))
         const note = notes.filter(Boolean).join('')
         if (note) {
             const last = apiMessages[apiMessages.length - 1]

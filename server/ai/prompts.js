@@ -3,6 +3,7 @@
  * 负责把工作目录授权信息、附件文件预览和操作规则拼进模型上下文。
  */
 import { listDir, readFileSlice } from '../fs-service.js'
+import { gitChanges, gitDiff, gitSummary } from '../git-actions.js'
 
 const DIR_NOTE_LIMIT = 4000
 const DIR_MAX_ENTRIES = 60
@@ -191,4 +192,44 @@ export async function buildRootNote(context, roots) {
     }
     if (!parts.length) return ''
     return '\n\n以下是用户引用工作区的项目配置文件摘要：\n\n' + parts.join('\n\n')
+}
+
+const GIT_NOTE_LIMIT = 5000
+
+/**
+ * 构建 `@git` 变更摘要或 `@git:<file>` 单文件 diff。
+ * @param {Object} context 对话上下文（context.git = {rootId, scope, path?}）
+ * @param {Array} roots 已授权工作目录
+ * @returns {Promise<string>} 追加到用户消息后的 Git 上下文
+ */
+export async function buildGitNote(context, roots) {
+    const g = context?.git
+    if (!g || !roots.some(r => r.id === g.rootId)) return ''
+    const parts = []
+    try {
+        const summary = await gitSummary(g.rootId)
+        const changes = await gitChanges(g.rootId)
+        const all = [
+            ...changes.staged.map(x => '  [暂存 ' + x.status + '] ' + x.path),
+            ...changes.unstaged.map(x => '  [未暂存 ' + x.status + '] ' + x.path),
+            ...changes.untracked.map(x => '  [未跟踪] ' + x.path),
+        ]
+        const count = all.length
+        const header = [
+            '【Git 变更】rootId: ' + g.rootId + '，分支: ' + summary.branch + '，最近提交: ' + summary.lastCommit,
+        ]
+        header.push('变更文件数: ' + count)
+        if (count && count <= 40) header.push(...all)
+        else if (count > 40)
+            header.push('  ...[变更较多，仅显示前 40 条，完整列表请用 git status]', ...all.slice(0, 40))
+        parts.push(header.join('\n'))
+        if (g.scope === 'file' && g.path) {
+            const diff = await gitDiff(g.rootId, g.path)
+            const text = diff.length > GIT_NOTE_LIMIT ? diff.slice(0, GIT_NOTE_LIMIT) + '\n...[diff 已截断]' : diff
+            parts.push('【文件 diff】' + g.path + '\n' + (text.trim() || '(无 diff 输出)'))
+        }
+    } catch (e) {
+        return '【Git 上下文不可用】' + e.message
+    }
+    return '\n\n以下是用户引用的 Git 变更上下文：\n\n' + parts.join('\n\n')
 }

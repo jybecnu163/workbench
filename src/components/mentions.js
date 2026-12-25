@@ -174,12 +174,78 @@ export function collectRootCandidates(query, { roots = [] } = {}) {
     }))
 }
 
-/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区，后续任务继续注册更多来源） */
+/**
+ * 从 roots 收集 `@git` 候选：摘要（@git）与单文件 diff（@git:<file>）。
+ * @param {string} query 用户输入的片段（可含 git: 前缀）
+ */
+export function collectGitCandidates(query, { roots = [], editorTabs = [] } = {}) {
+  const q = String(query || '')
+    .trim()
+    .replace(/^git:/i, '')
+  const isFileScope = /^git:/i.test(String(query || '').trim())
+  const out = []
+  for (const r of roots) {
+    const name = r.name || r.path || r.id
+    const s = matchMention(isFileScope ? '' : q, 'git ' + name)
+    if (isFileScope || s >= 0) {
+      out.push({
+        id: 'git:' + r.id,
+        type: 'git',
+        rank: s >= 0 ? s + 1 : 20,
+        title: 'git ' + name,
+        desc: '变更摘要 / 分支 / 最近提交',
+        icon: '🌿',
+        token: '@git:' + name,
+        chip: {
+          key: 'git:' + r.id,
+          type: 'git',
+          label: 'Git 变更 ' + name,
+          icon: '🌿',
+          token: '@git:' + name,
+          rootId: r.id,
+          scope: 'summary',
+          git: { rootId: r.id, scope: 'summary' },
+        },
+      })
+    }
+  }
+  if (isFileScope) {
+    for (const tab of editorTabs) {
+      if (tab.isImage || !tab.rootId) continue
+      const s = matchMention(q, tab.name || tab.path)
+      if (s < 0) continue
+      const token = '@git:' + (tab.name || tab.path)
+      out.push({
+        id: 'gitfile:' + tab.key,
+        type: 'git',
+        rank: s,
+        title: (tab.name || tab.path) + ' diff',
+        desc: tab.path,
+        icon: '📝',
+        token,
+        chip: {
+          key: 'gitfile:' + tab.key,
+          type: 'git',
+          label: 'Git diff ' + (tab.name || tab.path),
+          icon: '📝',
+          token,
+          rootId: tab.rootId,
+          scope: 'file',
+          git: { rootId: tab.rootId, scope: 'file', path: tab.path },
+        },
+      })
+    }
+  }
+  return out.slice(0, 20)
+}
+
+/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区/Git，后续任务继续注册更多来源） */
 export function buildMentionCandidates(query, sources) {
   return [
     ...collectFileCandidates(query, sources),
     ...collectDirCandidates(query, sources),
     ...collectRootCandidates(query, sources),
+    ...collectGitCandidates(query, sources),
   ].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.title.localeCompare(b.title))
 }
 
