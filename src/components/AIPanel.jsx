@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useAIStore } from '../store/aiStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import { useEditorStore } from '../store/editorStore'
+import { useSearchStore } from '../store/searchStore'
 import WorkspaceRootsPanel from './WorkspaceRootsPanel'
 import ProposalDialog from './ProposalDialog'
 import InputCompleter from './InputCompleter'
@@ -43,6 +44,7 @@ export default function AIPanel() {
   const roots = useWorkspaceStore(s => s.roots)
   const treeCache = useWorkspaceStore(s => s.treeCache)
   const editorTabs = useEditorStore(s => s.tabs)
+  const searchState = useSearchStore()
   const activeKey = useEditorStore(s => s.activeKey)
   const [input, setInput] = useState('')
   const [completion, setCompletion] = useState(null)
@@ -88,6 +90,12 @@ export default function AIPanel() {
       attachedDirs: attachedRefs.filter(r => r.type === 'dir').map(r => ({ rootId: r.rootId, path: r.path })),
       priorityRoots: attachedRefs.filter(r => r.type === 'root').map(r => r.rootId),
       git: attachedRefs.find(r => r.type === 'git')?.git || null,
+      searchHits: attachedRefs.find(r => r.type === 'search')
+        ? {
+            query: attachedRefs.find(r => r.type === 'search').lastQuery,
+            hits: attachedRefs.find(r => r.type === 'search').hits,
+          }
+        : null,
     }
   }
 
@@ -101,7 +109,7 @@ export default function AIPanel() {
   const completionItems = completion
     ? completion.kind === '/'
       ? matchSlashCommands(completion.query)
-      : buildMentionCandidates(completion.query, { editorTabs, treeCache, roots })
+      : buildMentionCandidates(completion.query, { editorTabs, treeCache, roots, searchState })
     : []
 
   const handleInputChange = e => {

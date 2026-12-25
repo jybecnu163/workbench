@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { apiPost } from '../api'
 import { useEditorStore } from '../store/editorStore'
+import { useSearchStore } from '../store/searchStore'
 
 /**
  * 跨文件搜索面板：支持大小写、全词、正则、路径筛选，
@@ -22,6 +23,8 @@ export default function SearchPanel() {
   const inputRef = useRef(null)
   const abortRef = useRef(null)
   const openFile = useEditorStore(s => s.openFile)
+  const setLastSearch = useSearchStore(s => s.setLastSearch)
+  const clearLastSearch = useSearchStore(s => s.clearLastSearch)
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -54,11 +57,13 @@ export default function SearchPanel() {
       const data = await apiPost('/fs/search', buildParams(), controller.signal)
       if (controller.signal.aborted) return
       setResults(data)
+      setLastSearch({ ...data, query })
       setCollapsed({})
     } catch (e) {
       if (e.name === 'AbortError') return
       setError(e.message)
       setResults({ files: [], totalMatches: 0, truncated: false })
+      clearLastSearch()
     } finally {
       if (abortRef.current === controller) setSearching(false)
     }
@@ -68,6 +73,7 @@ export default function SearchPanel() {
     if (!query) {
       if (abortRef.current) abortRef.current.abort()
       setResults({ files: [], totalMatches: 0, truncated: false })
+      clearLastSearch()
       return
     }
     const timer = setTimeout(doSearch, 250)

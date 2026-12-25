@@ -239,13 +239,48 @@ export function collectGitCandidates(query, { roots = [], editorTabs = [] } = {}
   return out.slice(0, 20)
 }
 
-/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区/Git，后续任务继续注册更多来源） */
+/**
+ * 从最近一次搜索结果生成 `@search` 候选。
+ * @param {string} query 用户输入的片段
+ * @param {{searchState: Object}} sources 搜索状态
+ */
+export function collectSearchCandidates(query, { searchState } = {}) {
+  const q = String(query || '')
+    .trim()
+    .replace(/^search:/i, '')
+  if (!searchState?.lastQuery) return []
+  const s = matchMention(q, 'search')
+  if (s < 0 && q) return []
+  return [
+    {
+      id: 'search:last',
+      type: 'search',
+      rank: s >= 0 ? s : 5,
+      title: '搜索 "' + searchState.lastQuery + '"',
+      desc: (searchState.hits?.length || 0) + ' 处命中',
+      icon: '🔍',
+      token: '@search',
+      chip: {
+        key: 'search:last',
+        type: 'search',
+        label: '搜索 "' + searchState.lastQuery + '"（' + (searchState.hits?.length || 0) + ' 处）',
+        icon: '🔍',
+        token: '@search',
+        hits: searchState.hits || [],
+        lastQuery: searchState.lastQuery,
+      },
+    },
+  ]
+}
+
+/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区/Git/搜索，后续任务继续注册更多来源） */
 export function buildMentionCandidates(query, sources) {
   return [
     ...collectFileCandidates(query, sources),
     ...collectDirCandidates(query, sources),
     ...collectRootCandidates(query, sources),
     ...collectGitCandidates(query, sources),
+    ...collectSearchCandidates(query, sources),
   ].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.title.localeCompare(b.title))
 }
 

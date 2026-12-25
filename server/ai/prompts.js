@@ -233,3 +233,41 @@ export async function buildGitNote(context, roots) {
     }
     return '\n\n以下是用户引用的 Git 变更上下文：\n\n' + parts.join('\n\n')
 }
+
+const SEARCH_NOTE_LIMIT = 4000
+
+/**
+ * 构建 `@search` 搜索命中上下文（文件 + 行号 + 文本）。
+ * @param {Object} context 对话上下文（context.searchHits = {query, hits}）
+ * @param {Array} roots 已授权工作目录
+ * @returns {string} 追加到用户消息后的命中摘要
+ */
+export function buildSearchNote(context, roots) {
+    const s = context?.searchHits
+    if (!s || !Array.isArray(s.hits) || !s.hits.length) return ''
+    const allowed = new Set(roots.map(r => r.id))
+    const lines = ['【搜索命中】"' + (s.query || '') + '"']
+    let used = 0
+    let shown = 0
+    for (const h of s.hits) {
+        if (h.rootId && !allowed.has(h.rootId)) continue
+        const line =
+            '  ' +
+            h.path +
+            ':' +
+            h.line +
+            ': ' +
+            String(h.text || '')
+                .trim()
+                .slice(0, 300)
+        if (used + line.length > SEARCH_NOTE_LIMIT) {
+            lines.push('  ...[命中摘要已截断，完整结果请调用 search 工具]')
+            break
+        }
+        lines.push(line)
+        used += line.length
+        shown++
+    }
+    if (!shown) return ''
+    return '\n\n以下是用户引用的最近一次搜索命中（共 ' + shown + ' 条）：\n\n' + lines.join('\n')
+}

@@ -6,6 +6,7 @@ import {
   collectDirCandidates,
   collectRootCandidates,
   collectGitCandidates,
+  collectSearchCandidates,
   buildMentionCandidates,
   removeToken,
 } from '../src/components/mentions.js'
@@ -91,6 +92,16 @@ describe('@ 文件引用补全', () => {
       editorTabs: sources.editorTabs,
     })
     assert.ok(fileScope.some(c => c.chip.scope === 'file' && c.chip.git.path === 'src/App.jsx'))
+  })
+
+  it('collectSearchCandidates 从最近搜索生成候选，无搜索时返回空', () => {
+    assert.equal(collectSearchCandidates('search', { searchState: { lastQuery: '' } }).length, 0)
+    const c = collectSearchCandidates('sea', {
+      searchState: { lastQuery: 'TODO', hits: [{ path: 'a.js', line: 1, text: 'TODO' }] },
+    })
+    assert.equal(c.length, 1)
+    assert.equal(c[0].token, '@search')
+    assert.equal(c[0].chip.lastQuery, 'TODO')
   })
 
   it('removeToken 删除 chip 对应的 token 并清理多余空格', () => {
