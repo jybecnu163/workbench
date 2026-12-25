@@ -310,7 +310,40 @@ export function collectTerminalCandidates(query, { terminalSessions = [] } = {})
     }))
 }
 
-/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区/Git/搜索/终端） */
+/**
+ * 从输入框文本中提取 `@run <命令>`（需用户确认后执行）。
+ * @param {string} text 用户消息
+ * @param {{roots: Array, activeRootId?: string}} options 可用根目录
+ */
+export function extractRunCommand(text, { roots = [], activeRootId } = {}) {
+  const m = String(text || '').match(/@run\s+([^\n@]+)/)
+  if (!m) return null
+  const command = m[1].trim()
+  if (!command) return null
+  const writable = roots.filter(r => !r.readOnly)
+  const rootId = writable.some(r => r.id === activeRootId) ? activeRootId : writable[0]?.id || roots[0]?.id
+  return rootId ? { rootId, command } : null
+}
+
+/** `@run` 候选：插入 `@run ` 提示用户继续输入命令 */
+export function collectRunCandidates(query) {
+  const s = matchMention(String(query || '').trim(), 'run')
+  if (s < 0) return []
+  return [
+    {
+      id: 'run:cmd',
+      type: 'run',
+      rank: s,
+      title: 'run <命令>',
+      desc: '在授权目录执行受控命令（需确认）',
+      icon: '⚙',
+      token: '@run',
+      chip: null,
+    },
+  ]
+}
+
+/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区/Git/搜索/终端/命令） */
 export function buildMentionCandidates(query, sources) {
   return [
     ...collectFileCandidates(query, sources),
@@ -319,6 +352,7 @@ export function buildMentionCandidates(query, sources) {
     ...collectGitCandidates(query, sources),
     ...collectSearchCandidates(query, sources),
     ...collectTerminalCandidates(query, sources),
+    ...collectRunCandidates(query),
   ].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.title.localeCompare(b.title))
 }
 

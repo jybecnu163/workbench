@@ -60,7 +60,7 @@ function ProposalCard({ proposal, onApprove, onDiscard }) {
           disabled={!canApply}
           onClick={() => onApprove(proposal.id, hunks.length ? [...selected] : undefined)}
         >
-          应用所选{hunks.length ? `（${selected.size} 块）` : ''}
+          {proposal.name === 'run_command' ? '确认执行' : '应用所选' + (hunks.length ? `（${selected.size} 块）` : '')}
         </button>
         <button onClick={() => onDiscard(proposal.id)}>全部放弃</button>
       </div>

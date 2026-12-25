@@ -17,6 +17,8 @@ import {
 } from './prompts.js'
 import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
+import { createProposal } from './proposals.js'
+import { validateCommand } from './run-command.js'
 import { logAiCall } from '../logger.js'
 
 /**
@@ -73,6 +75,35 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
             return
         }
         const roots = await authorizedRoots(context)
+
+        // `@run <命令>`：用户显式请求，先校验白名单并生成待确认提案，确认后才执行
+        if (context?.runCommand) {
+            const rc = context.runCommand
+            const root = roots.find(r => r.id === rc.rootId)
+            try {
+                validateCommand(rc.command, root)
+                const proposal = createProposal({
+                    name: 'run_command',
+                    args: { rootId: root.id, command: rc.command },
+                    rootId: root.id,
+                    relPath: '',
+                    reason: '执行命令',
+                    diff: '$ ' + rc.command + '\n（工作目录：' + root.name + '）',
+                })
+                send('tool_call', {
+                    name: 'run_command',
+                    args: { rootId: root.id, command: rc.command },
+                    summary: '执行命令 ' + rc.command,
+                })
+                send('proposal', proposalPayload(proposal))
+            } catch (e) {
+                send('tool_result', { ok: false, summary: '命令被拒绝：' + e.message })
+            }
+            send('done', { model: chosen })
+            res.end()
+            return
+        }
+
         const apiMessages = [...messages]
 
         // 把附件预览与引用目录摘要注入最后一轮用户消息，强化“操作目标”的指向

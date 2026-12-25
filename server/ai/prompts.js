@@ -37,6 +37,7 @@ export function buildSystemPrompt(context, roots) {
         'When operating on an attached file, use the rootId and path exactly as listed for that file. ' +
         'Always use a rootId from the authorized roots below and a path relative to that root. ' +
         'Never access paths outside these roots. ' +
+        'You may call run_command to run a restricted development command (e.g. tests, lint, git read-only queries) inside an authorized root; it requires explicit user confirmation and only an allowlist of safe commands is permitted. ' +
         'Authorized roots:\n' +
         rootList +
         activeFile +

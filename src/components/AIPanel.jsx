@@ -9,7 +9,7 @@ import WorkspaceRootsPanel from './WorkspaceRootsPanel'
 import ProposalDialog from './ProposalDialog'
 import InputCompleter from './InputCompleter'
 import { detectTrigger, matchSlashCommands } from './slashCommands'
-import { buildMentionCandidates, removeToken } from './mentions'
+import { buildMentionCandidates, removeToken, extractRunCommand } from './mentions'
 
 const formatSize = bytes => {
   if (!bytes) return ''
@@ -108,9 +108,18 @@ export default function AIPanel() {
     }
   }
 
+  const buildContextForInput = text => {
+    const ctx = buildContext()
+    return {
+      ...ctx,
+      runCommand: extractRunCommand(text, { roots, activeRootId: ctx.activeFile?.rootId }),
+    }
+  }
+
   const handleSend = () => {
     if (!input.trim() || streaming) return
-    send(input.trim(), buildContext())
+    const text = input.trim()
+    send(text, buildContextForInput(text))
     setInput('')
     setCompletion(null)
   }

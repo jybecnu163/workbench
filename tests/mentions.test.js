@@ -7,6 +7,8 @@ import {
   collectRootCandidates,
   collectGitCandidates,
   collectSearchCandidates,
+  collectRunCandidates,
+  extractRunCommand,
   buildMentionCandidates,
   removeToken,
 } from '../src/components/mentions.js'
@@ -102,6 +104,16 @@ describe('@ 文件引用补全', () => {
     assert.equal(c.length, 1)
     assert.equal(c[0].token, '@search')
     assert.equal(c[0].chip.lastQuery, 'TODO')
+  })
+
+  it('collectRunCandidates 与 extractRunCommand 解析 @run 命令', () => {
+    assert.equal(collectRunCandidates('run')[0].token, '@run')
+    const roots = [
+      { id: 'r1', name: 'a', readOnly: true },
+      { id: 'r2', name: 'b' },
+    ]
+    assert.deepEqual(extractRunCommand('@run npm test', { roots }), { rootId: 'r2', command: 'npm test' })
+    assert.equal(extractRunCommand('普通消息', { roots }), null)
   })
 
   it('removeToken 删除 chip 对应的 token 并清理多余空格', () => {

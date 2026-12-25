@@ -51,15 +51,13 @@ export const useAIStore = create((set, get) => ({
         context,
         selectedHunkIds,
       })
+      const toolText =
+        (res.ok ? '✓ 已确认执行' : '✗ 执行失败') +
+        (res.ok ? '' : '：' + (res.error || '')) +
+        (res.output ? '\n' + res.output : '')
       set(s => ({
         proposals: s.proposals.filter(p => p.id !== id),
-        messages: [
-          ...s.messages,
-          {
-            role: 'tool',
-            content: (res.ok ? '✓ 已确认执行：' : '✗ 执行失败：') + (res.ok ? '' : res.error || ''),
-          },
-        ],
+        messages: [...s.messages, { role: 'tool', content: toolText }],
         status: '',
       }))
     } catch (e) {

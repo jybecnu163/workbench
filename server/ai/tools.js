@@ -6,7 +6,7 @@
  */
 
 /**
- * @typedef {{id: string, path: string, readOnly?: boolean, includeInAI?: boolean}} AuthRoot
+ * @typedef {{id: string, path: string, name?: string, readOnly?: boolean, includeInAI?: boolean}} AuthRoot
  * @typedef {Record<string, any>} ToolArgs
  * @typedef {{rootId: string, path: string, name?: string}} AttachedFile
  * @typedef {{attachedFiles?: AttachedFile[]}} ToolContext
@@ -15,6 +15,7 @@ import { deleteFile, listDir, readFile, readFileSlice, writeFile } from '../fs-s
 import { createProposal } from './proposals.js'
 import { computeDiffHunks, buildDiff } from './diff.js'
 import { markAiWrite } from './write-source.js'
+import { runCommand, validateCommand } from './run-command.js'
 
 /** 暴露给 Ollama 的函数签名（JSON Schema 描述） */
 export const TOOLS = [
@@ -100,6 +101,22 @@ export const TOOLS = [
             },
         },
     },
+    {
+        type: 'function',
+        function: {
+            name: 'run_command',
+            description:
+                '在授权工作目录内执行一条受控的开发命令（如测试、构建、lint、git 只读查询）。命令需用户确认后才会执行，禁止 shell 元字符与危险命令。',
+            parameters: {
+                type: 'object',
+                properties: {
+                    rootId: { type: 'string', description: '工作目录 ID' },
+                    command: { type: 'string', description: '要执行的命令字符串，如 npm test' },
+                },
+                required: ['rootId', 'command'],
+            },
+        },
+    },
 ]
 
 /**
@@ -115,6 +132,7 @@ export function actionLabel(name, args) {
     if (name === 'write_file') return '写入文件 ' + p
     if (name === 'patch_file') return '修改文件 ' + p
     if (name === 'delete_file') return '删除文件 ' + p
+    if (name === 'run_command') return '执行命令 ' + (args.command || '')
     return name
 }
 
@@ -204,6 +222,11 @@ export async function applyToolDirect(name, args, roots, context) {
             markAiWrite(root.id, relPath)
             return { ok: true, rootId: root.id, path: relPath, patched: true }
         }
+        if (name === 'run_command') {
+            if (root.readOnly) throw new Error('该工作目录为只读')
+            if (typeof args.command !== 'string') throw new Error('缺少 command')
+            return await runCommand(root, args.command)
+        }
         if (name === 'write_file' || name === 'delete_file') {
             if (root.readOnly) throw new Error('该工作目录为只读')
             if (!relPath) throw new Error('缺少 path')
@@ -280,10 +303,27 @@ export async function executeTool(name, args, roots, context) {
     const { rootId, relPath } = resolveTarget(args, roots, context?.attachedFiles)
     const root = roots.find(r => r.id === rootId)
     if (!root) return { ok: false, error: '未授权的工作目录或缺少 rootId' }
-    if (root.readOnly && (name === 'write_file' || name === 'patch_file' || name === 'delete_file')) {
+    if (
+        root.readOnly &&
+        (name === 'write_file' || name === 'patch_file' || name === 'delete_file' || name === 'run_command')
+    ) {
         return { ok: false, rootId: root.id, path: relPath, error: '该工作目录为只读' }
     }
     try {
+        // 命令执行必须先经白名单校验并生成待确认提案，禁止直接运行
+        if (name === 'run_command') {
+            const command = typeof args.command === 'string' ? args.command : ''
+            validateCommand(command, root)
+            const proposal = createProposal({
+                name,
+                args: { rootId: root.id, command },
+                rootId: root.id,
+                relPath: '',
+                reason: '执行命令',
+                diff: '$ ' + command + '\n（工作目录：' + root.name + '）',
+            })
+            return { ok: false, pendingProposal: true, proposal, rootId: root.id }
+        }
         if (relPath && (name === 'delete_file' || name === 'write_file' || name === 'patch_file')) {
             const proposal = await writeProposal(name, args, root, relPath)
             if (proposal) {
