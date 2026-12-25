@@ -1,0 +1,60 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { matchMention, collectFileCandidates, buildMentionCandidates, removeToken } from '../src/components/mentions.js'
+
+describe('@ 文件引用补全', () => {
+  const sources = {
+    editorTabs: [
+      { key: 'root1:src/App.jsx', rootId: 'root1', path: 'src/App.jsx', name: 'App.jsx' },
+      { key: 'root1:README.md', rootId: 'root1', path: 'README.md', name: 'README.md' },
+      { key: 'root1:logo.png', rootId: 'root1', path: 'logo.png', name: 'logo.png', isImage: true },
+    ],
+    treeCache: {
+      'root1:src': [
+        { name: 'App.jsx', type: 'file' },
+        { name: 'main.jsx', type: 'file' },
+        { name: 'components', type: 'dir' },
+      ],
+      'root2:': [{ name: 'package.json', type: 'file' }],
+    },
+  }
+
+  it('matchMention 前缀匹配优先于子串匹配', () => {
+    assert.equal(matchMention('App', 'App.jsx'), 1)
+    assert.ok(matchMention('pp', 'App.jsx') >= 2)
+    assert.equal(matchMention('zzz', 'App.jsx'), -1)
+  })
+
+  it('从已打开 tabs 与 treeCache 收集候选并去重、排除图片与目录', () => {
+    const cands = collectFileCandidates('', sources)
+    const names = cands.map(c => c.title)
+    assert.ok(names.includes('App.jsx'))
+    assert.ok(names.includes('main.jsx'))
+    assert.ok(names.includes('package.json'))
+    assert.ok(!names.includes('logo.png'))
+    assert.ok(!names.includes('components'))
+    assert.equal(cands.filter(c => c.title === 'App.jsx').length, 1)
+  })
+
+  it('候选项带统一的 token 与 chip 结构', () => {
+    const cands = buildMentionCandidates('App', sources)
+    assert.equal(cands.length, 1)
+    assert.equal(cands[0].type, 'file')
+    assert.equal(cands[0].token, '@App.jsx')
+    assert.equal(cands[0].chip.key, 'root1:src/App.jsx')
+    assert.equal(cands[0].chip.rootId, 'root1')
+    assert.equal(cands[0].chip.path, 'src/App.jsx')
+  })
+
+  it('按文件名片段过滤候选', () => {
+    const cands = collectFileCandidates('pkg', sources)
+    assert.equal(cands.length, 0)
+    assert.equal(collectFileCandidates('package', sources)[0].title, 'package.json')
+  })
+
+  it('removeToken 删除 chip 对应的 token 并清理多余空格', () => {
+    assert.equal(removeToken('请修复 @App.jsx 的问题', '@App.jsx'), '请修复 的问题')
+    assert.equal(removeToken('@App.jsx', '@App.jsx'), '')
+    assert.equal(removeToken('hello', '@App.jsx'), 'hello')
+  })
+})

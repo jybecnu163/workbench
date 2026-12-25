@@ -6,6 +6,7 @@ import WorkspaceRootsPanel from './WorkspaceRootsPanel'
 import ProposalDialog from './ProposalDialog'
 import InputCompleter from './InputCompleter'
 import { detectTrigger, matchSlashCommands } from './slashCommands'
+import { buildMentionCandidates, removeToken } from './mentions'
 
 const formatSize = bytes => {
   if (!bytes) return ''
@@ -28,7 +29,11 @@ export default function AIPanel() {
   const loadModels = useAIStore(s => s.loadModels)
   const setModel = useAIStore(s => s.setModel)
   const attachedFiles = useAIStore(s => s.attachedFiles)
+  const attachFile = useAIStore(s => s.attachFile)
   const removeAttachedFile = useAIStore(s => s.removeAttachedFile)
+  const attachedRefs = useAIStore(s => s.attachedRefs)
+  const attachRef = useAIStore(s => s.attachRef)
+  const removeRef = useAIStore(s => s.removeRef)
   const clearMessages = useAIStore(s => s.clearMessages)
   const proposals = useAIStore(s => s.proposals)
   const approveProposal = useAIStore(s => s.approveProposal)
@@ -36,6 +41,7 @@ export default function AIPanel() {
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const modelRef = useRef(null)
   const roots = useWorkspaceStore(s => s.roots)
+  const treeCache = useWorkspaceStore(s => s.treeCache)
   const editorTabs = useEditorStore(s => s.tabs)
   const activeKey = useEditorStore(s => s.activeKey)
   const [input, setInput] = useState('')
@@ -89,7 +95,11 @@ export default function AIPanel() {
     setCompletion(null)
   }
 
-  const completionItems = completion ? (completion.kind === '/' ? matchSlashCommands(completion.query) : []) : []
+  const completionItems = completion
+    ? completion.kind === '/'
+      ? matchSlashCommands(completion.query)
+      : buildMentionCandidates(completion.query, { editorTabs, treeCache })
+    : []
 
   const handleInputChange = e => {
     const value = e.target.value
@@ -101,10 +111,27 @@ export default function AIPanel() {
   const applyCompletionItem = item => {
     if (!completion || !item) return
     const caret = completion.start + 1 + completion.query.length
-    const next = input.slice(0, completion.start) + item.template + input.slice(caret)
+    if (completion.kind === '/') {
+      const next = input.slice(0, completion.start) + item.template + input.slice(caret)
+      setInput(next)
+      setCompletion(null)
+      const pos = completion.start + item.template.length
+      requestAnimationFrame(() => {
+        const el = textareaRef.current
+        if (el) {
+          el.focus()
+          el.setSelectionRange(pos, pos)
+        }
+      })
+      return
+    }
+    // '@' 引用：插入 token 并同步附加引用
+    const next = input.slice(0, completion.start) + item.token + ' ' + input.slice(caret)
     setInput(next)
     setCompletion(null)
-    const pos = completion.start + item.template.length
+    if (item.chip?.type === 'file') attachFile(item.chip)
+    else if (item.chip) attachRef(item.chip)
+    const pos = completion.start + item.token.length + 1
     requestAnimationFrame(() => {
       const el = textareaRef.current
       if (el) {
@@ -112,6 +139,16 @@ export default function AIPanel() {
         el.setSelectionRange(pos, pos)
       }
     })
+  }
+
+  const removeAttachedFileWithToken = f => {
+    removeAttachedFile(f.key)
+    setInput(t => removeToken(t, f.token || '@' + f.name))
+  }
+
+  const removeRefWithToken = r => {
+    removeRef(r.key)
+    setInput(t => removeToken(t, r.token))
   }
 
   const handleInputKeyDown = e => {
@@ -182,12 +219,20 @@ export default function AIPanel() {
             onDiscard={discardProposal}
           />
           <div className="chat-input-area">
-            {attachedFiles.length > 0 && (
+            {(attachedFiles.length > 0 || attachedRefs.length > 0) && (
               <div className="attached-files">
                 {attachedFiles.map(f => (
                   <span key={f.key} className="attached-file" title={f.path}>
-                    📄 {f.name}
-                    <button onClick={() => removeAttachedFile(f.key)} title="从对话中移除">
+                    {f.icon || '📄'} {f.name}
+                    <button onClick={() => removeAttachedFileWithToken(f)} title="从对话中移除">
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {attachedRefs.map(r => (
+                  <span key={r.key} className="attached-file" title={r.desc || r.label}>
+                    {r.icon || '🔗'} {r.label}
+                    <button onClick={() => removeRefWithToken(r)} title="从对话中移除">
                       ×
                     </button>
                   </span>
@@ -197,11 +242,12 @@ export default function AIPanel() {
             {status && <div className="ai-status">{status}</div>}
             <div className="chat-input-completer-wrap">
               <InputCompleter
-                items={completionItems.map(c => ({ id: c.id, title: c.title, desc: c.desc }))}
+                items={completionItems.map(c => ({ id: c.id, title: c.title, desc: c.desc, icon: c.icon }))}
                 active={completion?.active || 0}
                 onSelect={item => applyCompletionItem(completionItems.find(c => c.id === item.id))}
                 onHover={i => setCompletion(c => (c ? { ...c, active: i } : c))}
                 onMouseDown={e => e.preventDefault()}
+                emptyHint={completion?.kind === '@' ? '输入文件名片段以引用文件' : undefined}
               />
               <textarea
                 ref={textareaRef}

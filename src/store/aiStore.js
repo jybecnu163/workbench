@@ -35,6 +35,7 @@ export const useAIStore = create((set, get) => ({
   loadingModels: false, // 表示是否正在加载模型
   panelTab: 'chat', // 当前显示的面板标签，可以是聊天或工具调用
   attachedFiles: [], // 已附加的文件列表
+  attachedRefs: [], // 非文件类 @ 引用 chip（目录/工作区/git/搜索/终端/命令等，T-25~T-30 扩展）
   proposals: [], // 待用户确认的破坏性操作提案
 
   // 移除一个待确认提案（批准或丢弃后调用）
@@ -103,6 +104,23 @@ export const useAIStore = create((set, get) => ({
   // 清空所有已附加的文件
   clearAttachedFiles() {
     set({ attachedFiles: [] })
+  },
+
+  // 附加一个非文件类 @ 引用 chip（按 key 去重）
+  attachRef(ref) {
+    set(s => ({
+      attachedRefs: s.attachedRefs.some(r => r.key === ref.key) ? s.attachedRefs : [...s.attachedRefs, ref],
+    }))
+  },
+
+  // 移除一个 @ 引用 chip
+  removeRef(key) {
+    set(s => ({ attachedRefs: s.attachedRefs.filter(r => r.key !== key) }))
+  },
+
+  // 清空所有 @ 引用 chip
+  clearAttachedRefs() {
+    set({ attachedRefs: [] })
   },
 
   // 手动清空对话历史，并移除本地存储
