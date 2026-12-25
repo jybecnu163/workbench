@@ -10,6 +10,7 @@ import ProposalDialog from './ProposalDialog'
 import InputCompleter from './InputCompleter'
 import { detectTrigger, matchSlashCommands } from './slashCommands'
 import { buildMentionCandidates, removeToken, extractRunCommand } from './mentions'
+import { shouldFollowBottom } from './chatScroll'
 
 const formatSize = bytes => {
   if (!bytes) return ''
@@ -53,6 +54,8 @@ export default function AIPanel() {
   const [completion, setCompletion] = useState(null)
   const listRef = useRef(null)
   const textareaRef = useRef(null)
+  const followBottomRef = useRef(true)
+  const [showJumpBottom, setShowJumpBottom] = useState(false)
 
   useEffect(() => {
     loadModels()
@@ -70,10 +73,26 @@ export default function AIPanel() {
   }, [modelMenuOpen])
 
   useEffect(() => {
-    if (listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight
+    const el = listRef.current
+    if (el && followBottomRef.current) {
+      el.scrollTop = el.scrollHeight
     }
   }, [messages])
+
+  const handleListScroll = () => {
+    const el = listRef.current
+    if (!el) return
+    const atBottom = shouldFollowBottom(el)
+    followBottomRef.current = atBottom
+    setShowJumpBottom(!atBottom)
+  }
+
+  const jumpToBottom = () => {
+    const el = listRef.current
+    followBottomRef.current = true
+    setShowJumpBottom(false)
+    if (el) el.scrollTop = el.scrollHeight
+  }
 
   const buildContext = () => {
     const activeTab = editorTabs.find(t => t.key === activeKey)
@@ -119,6 +138,8 @@ export default function AIPanel() {
   const handleSend = () => {
     if (!input.trim() || streaming) return
     const text = input.trim()
+    followBottomRef.current = true
+    setShowJumpBottom(false)
     send(text, buildContextForInput(text))
     setInput('')
     setCompletion(null)
@@ -234,16 +255,23 @@ export default function AIPanel() {
       </div>
       {tab === 'chat' ? (
         <>
-          <div className="chat-list" ref={listRef}>
-            {messages.length === 0 && <div className="empty-hint">向 AI 描述你的需求，或询问当前文件的代码</div>}
-            {messages.map((m, i) => (
-              <div key={i} className={'chat-msg ' + m.role}>
-                <div className="msg-role">
-                  {m.role === 'user' ? '你' : m.role === 'tool' ? '工具' : m.role === 'thinking' ? '思考' : 'AI'}
+          <div className="chat-list-wrap">
+            <div className="chat-list" ref={listRef} onScroll={handleListScroll}>
+              {messages.length === 0 && <div className="empty-hint">向 AI 描述你的需求，或询问当前文件的代码</div>}
+              {messages.map((m, i) => (
+                <div key={i} className={'chat-msg ' + m.role}>
+                  <div className="msg-role">
+                    {m.role === 'user' ? '你' : m.role === 'tool' ? '工具' : m.role === 'thinking' ? '思考' : 'AI'}
+                  </div>
+                  <div className="msg-content">{m.content || (streaming && m.role === 'assistant' ? '…' : '')}</div>
                 </div>
-                <div className="msg-content">{m.content || (streaming && m.role === 'assistant' ? '…' : '')}</div>
-              </div>
-            ))}
+              ))}
+            </div>
+            {showJumpBottom && (
+              <button className="chat-jump-bottom" onClick={jumpToBottom} title="回到底部">
+                ↓ 回到底部
+              </button>
+            )}
           </div>
           <ProposalDialog
             proposals={proposals}

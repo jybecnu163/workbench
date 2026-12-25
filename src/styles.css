@@ -1215,6 +1215,13 @@ body {
   word-break: break-word;
 }
 
+.chat-list-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+
 .chat-list {
   flex: 1;
   overflow: auto;
@@ -1222,6 +1229,23 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.chat-jump-bottom {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.chat-jump-bottom:hover {
+  background: var(--accent-hover);
 }
 
 .chat-msg {
