@@ -299,6 +299,16 @@
 | `consumeAiWrite(rootId, relPath, win?)` | 导出 | 消费标记，8 秒窗口内返回 `true` 并清除，供 watcher 附带 `source:'ai'` |
 | `clearAiWrites()`                       | 导出 | 清空标记（供测试）                                                    |
 
+### `server/ai/run-command.js` — 受控命令执行
+
+| 名称                             | 类型 | 说明                                                                                           |
+| -------------------------------- | ---- | ---------------------------------------------------------------------------------------------- |
+| `parseCommand(command)`          | 导出 | 拆分 argv，拒绝 shell 元字符、重定向与超长参数                                                 |
+| `validateCommand(command, root)` | 导出 | 校验命令白名单、危险命令/参数、npm/npx 子命令与脚本白名单、只读目录                            |
+| `runCommand(root, command)`      | 导出 | `execFile` 参数数组在授权根目录执行，输出截断 8000 字符、超时 10 秒，返回 `{ok, output, code}` |
+
+`server/ai/prompts.js` 另导出 `buildDirNote` / `buildRootNote` / `buildGitNote` / `buildSearchNote` / `buildTerminalNote`（`@dir`/`@root`/`@git`/`@search`/`@terminal` 上下文摘要）；`server/ai/chat.js` 导出 `authorizedRoots` 并按 `priorityRoots` 排序。
+
 ---
 
 ## 四、后端路由层（`server/routes/`）
@@ -546,21 +556,32 @@
 
 ### `TerminalPanel.jsx` — 底部多会话/分屏终端面板
 
-`TerminalPanel({collapsed, onToggle})`：管理多个 `TerminalSession` 标签（新建/切换/关闭）与左右分屏，提供重启/清屏/收起按钮，订阅 `workbench:terminal-command` 与 `themeStore`。
+`TerminalPanel({collapsed, onToggle})`：管理多个 `TerminalSession` 标签（新建/切换/关闭）与左右分屏，提供重启/清屏/收起按钮，订阅 `workbench:terminal-command` 与 `themeStore`，同步会话元信息到 `terminalStore`。
+
+### 输入补全与 `@` 引用模块
+
+| 文件                 | 主要导出                                                                                                                                                                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slashCommands.js`   | `SLASH_COMMANDS`（5 个 `/` 模板）、`matchSlashCommands`、`detectTrigger`（识别 `/` 与 `@` 触发片段）                                                                                                                                                     |
+| `InputCompleter.jsx` | 通用补全弹层（↑↓/Enter/Tab/Esc、鼠标选择）                                                                                                                                                                                                               |
+| `mentions.js`        | `matchMention`、`collectFileCandidates`/`collectDirCandidates`/`collectRootCandidates`/`collectGitCandidates`/`collectSearchCandidates`/`collectTerminalCandidates`/`collectRunCandidates`、`buildMentionCandidates`、`extractRunCommand`、`removeToken` |
+| `terminalTail.js`    | `registerTailReader`、`readTerminalTail`、`getTerminalTail`、`sanitizeTerminalText`（脱敏 + 截断）、`listTailSessions`                                                                                                                                   |
+
+`src/store/` 另新增 `searchStore.js`（最近搜索命中，限 30 条）与 `terminalStore.js`（终端会话元信息）。
 
 ---
 
 ## 八、汇总统计
 
-| 分类           | 文件数 | 说明                                                                                                                                          |
-| -------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js` |
-| 构建配置       | 1      | `vite.config.js`                                                                                                                              |
-| 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                 |
-| AI 模块        | 9      | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、聚合出口                                                                                |
-| 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                          |
-| 前端入口与工具 | 7      | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`                                                   |
-| 前端状态管理   | 5      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`                                                                        |
-| 前端组件       | 16     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`）                 |
+| 分类           | 文件数 | 说明                                                                                                                                                         |
+| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js`                |
+| 构建配置       | 1      | `vite.config.js`                                                                                                                                             |
+| 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                                |
+| AI 模块        | 10     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、聚合出口                                                                                     |
+| 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                                         |
+| 前端入口与工具 | 10     | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`、`slashCommands.js`、`mentions.js`、`terminalTail.js`            |
+| 前端状态管理   | 7      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`、`searchStore`、`terminalStore`                                                       |
+| 前端组件       | 17     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/输入补全/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`、`InputCompleter.jsx`） |
 
-合计 67 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 9 + 路由 8 = `server/` 38 个；前端入口与工具 7 + 状态管理 5 + 组件 16 = `src/` 28 个；`vite.config.js` 1 个）；对应 26 个测试文件、122 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
+合计 74 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 10 + 路由 8 = `server/` 39 个；前端入口与工具 10 + 状态管理 7 + 组件 17 = `src/` 34 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 34 个测试文件、158 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
