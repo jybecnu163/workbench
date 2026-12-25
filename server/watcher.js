@@ -8,12 +8,69 @@ import { EventEmitter } from 'events'
 import { registerCleanup } from './shutdown.js'
 import { consumeAiWrite } from './ai/write-source.js'
 import { invalidateGitStatus } from './git-service.js'
+import { existsSync, readFileSync, statSync } from 'fs'
 
 /** rootId -> chokidar 监听器，避免重复监听同一目录 */
 const watchers = new Map()
 
 /** 全局事件总线，SSE 路由和前端状态订阅都依赖它 */
 export const events = new EventEmitter()
+
+const gitWatchers = new Map()
+
+function resolveGitDir(rootPath) {
+    const dotGit = path.join(rootPath, '.git')
+    if (!existsSync(dotGit)) return null
+    const stat = statSync(dotGit)
+    if (stat.isDirectory()) return dotGit
+    // worktree / submodule：.git 是文件，内容为 "gitdir: <路径>"
+    try {
+        const raw = readFileSync(dotGit, 'utf-8').trim()
+        const m = raw.match(/^gitdir:\s*(.+)$/)
+        if (!m) return null
+        return path.resolve(rootPath, m[1])
+    } catch {
+        return null
+    }
+}
+
+const GIT_META_FILES = new Set(['index', 'HEAD', 'packed-refs', 'MERGE_HEAD', 'REBASE_HEAD', 'ORIG_HEAD', 'FETCH_HEAD'])
+
+/** 仅关心 Git 索引与引用变化，忽略 objects/logs/hooks 等高频噪音 */
+export function isGitMetaPath(gitDir, filePath) {
+    const rel = path.relative(gitDir, filePath).replace(/\\/g, '/')
+    return GIT_META_FILES.has(rel) || rel === 'refs' || rel.startsWith('refs/')
+}
+
+/** chokidar 的 ignored 不能直接排除根目录，否则无法递归 */
+export function isIgnoredGitPath(gitDir, filePath) {
+    const rel = path.relative(gitDir, filePath).replace(/\\/g, '/')
+    if (rel === '' || rel === 'refs' || rel.startsWith('refs/')) return false
+    return !GIT_META_FILES.has(rel)
+}
+
+export function watchGitMeta(root) {
+    if (gitWatchers.has(root.id)) return
+    const gitDir = resolveGitDir(root.path)
+    if (!gitDir) return
+
+    const w = chokidar.watch(gitDir, {
+        ignoreInitial: true,
+        depth: 4,
+        ignored: p => isIgnoredGitPath(gitDir, p),
+        awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 50 },
+    })
+    let closed = false
+    w.on('all', (event, filePath) => {
+        if (!closed && isGitMetaPath(gitDir, filePath)) {
+            events.emit('git-change', { rootId: root.id, event, path: filePath })
+        }
+    })
+    gitWatchers.set(root.id, () => {
+        closed = true
+        w.close()
+    })
+}
 
 /**
  * 监听一个工作目录。
@@ -65,16 +122,32 @@ export function unwatchRoot(rootId) {
     }
 }
 
+export function unwatchGitMeta(rootId) {
+    const stop = gitWatchers.get(rootId)
+    if (stop) {
+        gitWatchers.delete(rootId)
+        return stop()
+    }
+}
+
 /**
  * 批量监听多个工作目录。
  * @param {Array} roots 工作目录列表
  */
+
 export function watchAll(roots) {
-    roots.forEach(watchRoot)
+    roots.forEach(r => {
+        watchRoot(r)
+        watchGitMeta(r)
+    })
 }
 
 /** 停止全部文件监听，供进程退出时释放句柄 */
 export function unwatchAll() {
-    for (const id of [...watchers.keys()]) unwatchRoot(id)
+    for (const w of watchers.values()) w.close()
+    watchers.clear()
+    for (const stop of gitWatchers.values()) stop()
+    gitWatchers.clear()
 }
+
 registerCleanup(unwatchAll)

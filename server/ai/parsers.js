@@ -9,13 +9,13 @@
  * @returns {Object} 参数对象
  */
 export function parseArgs(value) {
-  if (!value) return {};
-  if (typeof value === "object") return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
+    if (!value) return {}
+    if (typeof value === 'object') return value
+    try {
+        return JSON.parse(value)
+    } catch {
+        return {}
+    }
 }
 
 /**
@@ -24,33 +24,33 @@ export function parseArgs(value) {
  * @returns {string[]} 原始 JSON 对象字符串
  */
 function extractJsonObjects(text) {
-  const objects = [];
-  let depth = 0;
-  let start = -1;
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === '"') inString = false;
-      continue;
+    const objects = []
+    let depth = 0
+    let start = -1
+    let inString = false
+    let escaped = false
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i]
+        if (inString) {
+            if (escaped) escaped = false
+            else if (ch === '\\') escaped = true
+            else if (ch === '"') inString = false
+            continue
+        }
+        if (ch === '"') {
+            inString = true
+        } else if (ch === '{') {
+            if (depth === 0) start = i
+            depth++
+        } else if (ch === '}') {
+            depth--
+            if (depth === 0 && start !== -1) {
+                objects.push(text.slice(start, i + 1))
+                start = -1
+            }
+        }
     }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === "{") {
-      if (depth === 0) start = i;
-      depth++;
-    } else if (ch === "}") {
-      depth--;
-      if (depth === 0 && start !== -1) {
-        objects.push(text.slice(start, i + 1));
-        start = -1;
-      }
-    }
-  }
-  return objects;
+    return objects
 }
 
 /**
@@ -60,34 +60,30 @@ function extractJsonObjects(text) {
  * @returns {Object|null} 解析后的工具对象
  */
 function parseLooseToolObject(raw) {
-  try {
-    return JSON.parse(raw);
-  } catch {}
-  const name = raw.match(/"(?:name|tool)"\s*:\s*"([^"]+)"/)?.[1];
-  if (!name) return null;
-  const get = (key) => {
-    const m = raw.match(
-      new RegExp('"' + key + '"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"', "s"),
-    );
-    if (!m) return undefined;
     try {
-      return JSON.parse(
-        '"' + m[1].replace(/\n/g, "\\n").replace(/\r/g, "\\r") + '"',
-      );
-    } catch {
-      return m[1];
+        return JSON.parse(raw)
+    } catch {}
+    const name = raw.match(/"(?:name|tool)"\s*:\s*"([^"]+)"/)?.[1]
+    if (!name) return null
+    const get = key => {
+        const m = raw.match(new RegExp('"' + key + '"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"', 's'))
+        if (!m) return undefined
+        try {
+            return JSON.parse('"' + m[1].replace(/\n/g, '\\n').replace(/\r/g, '\\r') + '"')
+        } catch {
+            return m[1]
+        }
     }
-  };
-  return {
-    name,
-    arguments: {
-      rootId: get("rootId"),
-      path: get("path"),
-      content: get("content"),
-      find: get("find"),
-      replace: get("replace"),
-    },
-  };
+    return {
+        name,
+        arguments: {
+            rootId: get('rootId'),
+            path: get('path'),
+            content: get('content'),
+            find: get('find'),
+            replace: get('replace'),
+        },
+    }
 }
 
 /**
@@ -96,33 +92,21 @@ function parseLooseToolObject(raw) {
  * @returns {Array} 规范化后的工具调用列表
  */
 export function parseTextToolCalls(content) {
-  const calls = [];
-  const known = [
-    "list_dir",
-    "read_file",
-    "write_file",
-    "patch_file",
-    "delete_file",
-  ];
-  for (const raw of extractJsonObjects(content)) {
-    const obj = parseLooseToolObject(raw);
-    if (!obj) continue;
-    const name = obj.name || obj.tool || obj.function?.name;
-    const args =
-      obj.arguments || obj.args || obj.parameters || obj.function?.arguments;
-    if (
-      typeof name === "string" &&
-      known.includes(name) &&
-      args &&
-      typeof args === "object"
-    ) {
-      calls.push({
-        id: "text_" + calls.length,
-        function: { name, arguments: args },
-      });
+    const calls = []
+    const known = ['list_dir', 'read_file', 'write_file', 'patch_file', 'delete_file']
+    for (const raw of extractJsonObjects(content)) {
+        const obj = parseLooseToolObject(raw)
+        if (!obj) continue
+        const name = obj.name || obj.tool || obj.function?.name
+        const args = obj.arguments || obj.args || obj.parameters || obj.function?.arguments
+        if (typeof name === 'string' && known.includes(name) && args && typeof args === 'object') {
+            calls.push({
+                id: 'text_' + calls.length,
+                function: { name, arguments: args },
+            })
+        }
     }
-  }
-  return calls;
+    return calls
 }
 
 /**
@@ -132,9 +116,7 @@ export function parseTextToolCalls(content) {
  * @returns {string} 代码块内容（已 trim）
  */
 export function extractCodeBlock(text) {
-  const blocks = [
-    ...text.matchAll(/```(?:[a-zA-Z0-9_-]+)?\s*\n([\s\S]*?)```/g),
-  ];
-  if (!blocks.length) return "";
-  return blocks.sort((a, b) => b[1].length - a[1].length)[0][1].trim();
+    const blocks = [...text.matchAll(/```(?:[a-zA-Z0-9_-]+)?\s*\n([\s\S]*?)```/g)]
+    if (!blocks.length) return ''
+    return blocks.sort((a, b) => b[1].length - a[1].length)[0][1].trim()
 }

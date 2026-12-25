@@ -12,7 +12,7 @@ import {
     switchWorkspace,
     updateRoot,
 } from '../workspace.js'
-import { events, unwatchRoot, watchRoot } from '../watcher.js'
+import { events, unwatchRoot, watchRoot, watchGitMeta, unwatchGitMeta } from '../watcher.js'
 
 /** 对比切换前后的根目录集合，同步文件监听 */
 function syncWatchers(before, after) {
@@ -41,6 +41,7 @@ export function registerWorkspaceRoutes(app) {
         try {
             const root = await addRoot(req.body)
             watchRoot(root)
+            watchGitMeta(root)
             events.emit('root-added', root)
             res.json(root)
         } catch (e) {
@@ -62,6 +63,7 @@ export function registerWorkspaceRoutes(app) {
         try {
             await removeRoot(req.params.id)
             unwatchRoot(req.params.id)
+            unwatchGitMeta(req.params.id)
             events.emit('root-removed', { id: req.params.id })
             res.json({ ok: true })
         } catch (e) {

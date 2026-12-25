@@ -1,116 +1,106 @@
-import React, { useState, useRef, useEffect } from "react";
-import { useAIStore } from "../store/aiStore";
-import { useWorkspaceStore } from "../store/workspaceStore";
-import { useEditorStore } from "../store/editorStore";
-import WorkspaceRootsPanel from "./WorkspaceRootsPanel";
-import ProposalDialog from "./ProposalDialog";
+import React, { useState, useRef, useEffect } from 'react'
+import { useAIStore } from '../store/aiStore'
+import { useWorkspaceStore } from '../store/workspaceStore'
+import { useEditorStore } from '../store/editorStore'
+import WorkspaceRootsPanel from './WorkspaceRootsPanel'
+import ProposalDialog from './ProposalDialog'
 
-const formatSize = (bytes) => {
-  if (!bytes) return "";
-  const gb = bytes / 1024 / 1024 / 1024;
-  return gb >= 1
-    ? gb.toFixed(1) + " GB"
-    : Math.round(bytes / 1024 / 1024) + " MB";
-};
+const formatSize = bytes => {
+  if (!bytes) return ''
+  const gb = bytes / 1024 / 1024 / 1024
+  return gb >= 1 ? gb.toFixed(1) + ' GB' : Math.round(bytes / 1024 / 1024) + ' MB'
+}
 
 export default function AIPanel() {
-  const tab = useAIStore((s) => s.panelTab);
-  const setTab = useAIStore((s) => s.setPanelTab);
-  const messages = useAIStore((s) => s.messages);
-  const streaming = useAIStore((s) => s.streaming);
-  const status = useAIStore((s) => s.status);
-  const send = useAIStore((s) => s.send);
-  const stop = useAIStore((s) => s.stop);
-  const models = useAIStore((s) => s.models);
-  const model = useAIStore((s) => s.model);
-  const modelsError = useAIStore((s) => s.modelsError);
-  const loadingModels = useAIStore((s) => s.loadingModels);
-  const loadModels = useAIStore((s) => s.loadModels);
-  const setModel = useAIStore((s) => s.setModel);
-  const attachedFiles = useAIStore((s) => s.attachedFiles);
-  const removeAttachedFile = useAIStore((s) => s.removeAttachedFile);
-  const clearMessages = useAIStore((s) => s.clearMessages);
-  const proposals = useAIStore((s) => s.proposals);
-  const approveProposal = useAIStore((s) => s.approveProposal);
-  const discardProposal = useAIStore((s) => s.discardProposal);
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const modelRef = useRef(null);
-  const roots = useWorkspaceStore((s) => s.roots);
-  const editorTabs = useEditorStore((s) => s.tabs);
-  const activeKey = useEditorStore((s) => s.activeKey);
-  const [input, setInput] = useState("");
-  const listRef = useRef(null);
+  const tab = useAIStore(s => s.panelTab)
+  const setTab = useAIStore(s => s.setPanelTab)
+  const messages = useAIStore(s => s.messages)
+  const streaming = useAIStore(s => s.streaming)
+  const status = useAIStore(s => s.status)
+  const send = useAIStore(s => s.send)
+  const stop = useAIStore(s => s.stop)
+  const models = useAIStore(s => s.models)
+  const model = useAIStore(s => s.model)
+  const modelsError = useAIStore(s => s.modelsError)
+  const loadingModels = useAIStore(s => s.loadingModels)
+  const loadModels = useAIStore(s => s.loadModels)
+  const setModel = useAIStore(s => s.setModel)
+  const attachedFiles = useAIStore(s => s.attachedFiles)
+  const removeAttachedFile = useAIStore(s => s.removeAttachedFile)
+  const clearMessages = useAIStore(s => s.clearMessages)
+  const proposals = useAIStore(s => s.proposals)
+  const approveProposal = useAIStore(s => s.approveProposal)
+  const discardProposal = useAIStore(s => s.discardProposal)
+  const [modelMenuOpen, setModelMenuOpen] = useState(false)
+  const modelRef = useRef(null)
+  const roots = useWorkspaceStore(s => s.roots)
+  const editorTabs = useEditorStore(s => s.tabs)
+  const activeKey = useEditorStore(s => s.activeKey)
+  const [input, setInput] = useState('')
+  const listRef = useRef(null)
 
   useEffect(() => {
-    loadModels();
-  }, [loadModels]);
+    loadModels()
+  }, [loadModels])
 
   useEffect(() => {
-    if (!modelMenuOpen) return;
-    const onDown = (e) => {
+    if (!modelMenuOpen) return
+    const onDown = e => {
       if (modelRef.current && !modelRef.current.contains(e.target)) {
-        setModelMenuOpen(false);
+        setModelMenuOpen(false)
       }
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [modelMenuOpen]);
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [modelMenuOpen])
 
   useEffect(() => {
     if (listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight;
+      listRef.current.scrollTop = listRef.current.scrollHeight
     }
-  }, [messages]);
+  }, [messages])
 
   const buildContext = () => {
-    const activeTab = editorTabs.find((t) => t.key === activeKey);
+    const activeTab = editorTabs.find(t => t.key === activeKey)
     return {
-      roots: roots.map((r) => ({
+      roots: roots.map(r => ({
         id: r.id,
         name: r.name,
         includeInAI: r.includeInAI,
         readOnly: r.readOnly,
       })),
-      activeFile: activeTab
-        ? { rootId: activeTab.rootId, path: activeTab.path }
-        : null,
-      attachedFiles: attachedFiles.map((f) => ({
+      activeFile: activeTab ? { rootId: activeTab.rootId, path: activeTab.path } : null,
+      attachedFiles: attachedFiles.map(f => ({
         rootId: f.rootId,
         path: f.path,
         name: f.name,
       })),
-    };
-  };
+    }
+  }
 
   const handleSend = () => {
-    if (!input.trim() || streaming) return;
-    send(input.trim(), buildContext());
-    setInput("");
-  };
+    if (!input.trim() || streaming) return
+    send(input.trim(), buildContext())
+    setInput('')
+  }
 
   return (
     <div className="ai-panel">
       <div className="tool-window-header ai-header">
         <div className="ai-tabs">
-          <button
-            className={tab === "chat" ? "active" : ""}
-            onClick={() => setTab("chat")}
-          >
+          <button className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}>
             AI 对话
           </button>
-          <button
-            className={tab === "roots" ? "active" : ""}
-            onClick={() => setTab("roots")}
-          >
+          <button className={tab === 'roots' ? 'active' : ''} onClick={() => setTab('roots')}>
             工作目录
           </button>
         </div>
-        {tab === "chat" && (
+        {tab === 'chat' && (
           <button
             className="ai-clear"
             disabled={messages.length === 0}
             onClick={() => {
-              if (confirm("清空当前对话历史？此操作不可恢复")) clearMessages();
+              if (confirm('清空当前对话历史？此操作不可恢复')) clearMessages()
             }}
             title="清空对话历史"
           >
@@ -118,49 +108,31 @@ export default function AIPanel() {
           </button>
         )}
       </div>
-      {tab === "chat" ? (
+      {tab === 'chat' ? (
         <>
           <div className="chat-list" ref={listRef}>
-            {messages.length === 0 && (
-              <div className="empty-hint">
-                向 AI 描述你的需求，或询问当前文件的代码
-              </div>
-            )}
+            {messages.length === 0 && <div className="empty-hint">向 AI 描述你的需求，或询问当前文件的代码</div>}
             {messages.map((m, i) => (
-              <div key={i} className={"chat-msg " + m.role}>
+              <div key={i} className={'chat-msg ' + m.role}>
                 <div className="msg-role">
-                  {m.role === "user"
-                    ? "你"
-                    : m.role === "tool"
-                      ? "工具"
-                      : m.role === "thinking"
-                        ? "思考"
-                        : "AI"}
+                  {m.role === 'user' ? '你' : m.role === 'tool' ? '工具' : m.role === 'thinking' ? '思考' : 'AI'}
                 </div>
-                <div className="msg-content">
-                  {m.content ||
-                    (streaming && m.role === "assistant" ? "…" : "")}
-                </div>
+                <div className="msg-content">{m.content || (streaming && m.role === 'assistant' ? '…' : '')}</div>
               </div>
             ))}
           </div>
           <ProposalDialog
             proposals={proposals}
-            onApprove={(id, selectedHunkIds) =>
-              approveProposal(id, buildContext(), selectedHunkIds)
-            }
+            onApprove={(id, selectedHunkIds) => approveProposal(id, buildContext(), selectedHunkIds)}
             onDiscard={discardProposal}
           />
           <div className="chat-input-area">
             {attachedFiles.length > 0 && (
               <div className="attached-files">
-                {attachedFiles.map((f) => (
+                {attachedFiles.map(f => (
                   <span key={f.key} className="attached-file" title={f.path}>
                     📄 {f.name}
-                    <button
-                      onClick={() => removeAttachedFile(f.key)}
-                      title="从对话中移除"
-                    >
+                    <button onClick={() => removeAttachedFile(f.key)} title="从对话中移除">
                       ×
                     </button>
                   </span>
@@ -170,11 +142,11 @@ export default function AIPanel() {
             {status && <div className="ai-status">{status}</div>}
             <textarea
               value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  handleSend()
                 }
               }}
               placeholder="输入消息，Enter 发送，Shift+Enter 换行"
@@ -182,15 +154,9 @@ export default function AIPanel() {
             />
             <div className="chat-input-actions">
               <div className="ai-model-selector" ref={modelRef}>
-                <button
-                  className="ai-model-button"
-                  onClick={() => setModelMenuOpen((v) => !v)}
-                  title="选择本地模型"
-                >
+                <button className="ai-model-button" onClick={() => setModelMenuOpen(v => !v)} title="选择本地模型">
                   <span className="ai-model-dot" />
-                  <span className="ai-model-name">
-                    {model || (loadingModels ? "加载模型…" : "选择模型")}
-                  </span>
+                  <span className="ai-model-name">{model || (loadingModels ? '加载模型…' : '选择模型')}</span>
                   <span className="ai-model-caret">▾</span>
                 </button>
                 {modelMenuOpen && (
@@ -202,33 +168,25 @@ export default function AIPanel() {
                       </button>
                     </div>
                     {models.length > 0 ? (
-                      models.map((m) => (
+                      models.map(m => (
                         <button
                           key={m.name}
-                          className={
-                            "ai-model-item" +
-                            (m.name === model ? " active" : "")
-                          }
+                          className={'ai-model-item' + (m.name === model ? ' active' : '')}
                           onClick={() => {
-                            setModel(m.name);
-                            setModelMenuOpen(false);
+                            setModel(m.name)
+                            setModelMenuOpen(false)
                           }}
                         >
-                          <span className="ai-model-check">
-                            {m.name === model ? "✓" : ""}
-                          </span>
+                          <span className="ai-model-check">{m.name === model ? '✓' : ''}</span>
                           <span className="ai-model-item-name">{m.name}</span>
-                          <span className="ai-model-size">
-                            {formatSize(m.size)}
-                          </span>
+                          <span className="ai-model-size">{formatSize(m.size)}</span>
                         </button>
                       ))
                     ) : (
                       <div className="ai-model-empty">
                         {loadingModels
-                          ? "正在读取 Ollama 模型…"
-                          : modelsError ||
-                            "未检测到本地模型，请先执行 ollama pull"}
+                          ? '正在读取 Ollama 模型…'
+                          : modelsError || '未检测到本地模型，请先执行 ollama pull'}
                       </div>
                     )}
                   </div>
@@ -239,11 +197,8 @@ export default function AIPanel() {
                   ■ 停止生成
                 </button>
               )}
-              <button
-                onClick={handleSend}
-                disabled={streaming || !input.trim()}
-              >
-                {streaming ? "生成中…" : "发送"}
+              <button onClick={handleSend} disabled={streaming || !input.trim()}>
+                {streaming ? '生成中…' : '发送'}
               </button>
             </div>
           </div>
@@ -252,5 +207,5 @@ export default function AIPanel() {
         <WorkspaceRootsPanel />
       )}
     </div>
-  );
+  )
 }

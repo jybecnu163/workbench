@@ -40,8 +40,13 @@ export function registerEventRoutes(app) {
         // 定期发送注释行，避免代理或浏览器长时间空闲断开连接
         const ping = setInterval(() => res.write(': ping\n\n'), 30000)
 
+        const onGitChange = data => res.write('event: git-change\ndata: ' + JSON.stringify(data) + '\n\n')
+
+        events.on('git-change', onGitChange)
+
         // 连接关闭时务必解绑监听，防止内存泄漏
         req.on('close', () => {
+            events.off('git-change', onGitChange)
             clearInterval(ping)
             clients.delete(res)
             events.off('file-change', onFileChange)
