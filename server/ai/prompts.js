@@ -271,3 +271,17 @@ export function buildSearchNote(context, roots) {
     if (!shown) return ''
     return '\n\n以下是用户引用的最近一次搜索命中（共 ' + shown + ' 条）：\n\n' + lines.join('\n')
 }
+
+/**
+ * 构建 `@terminal` 终端输出尾部上下文（前端已脱敏与截断）。
+ * @param {Object} context 对话上下文（context.terminalTail = {label, text}）
+ * @returns {string} 追加到用户消息后的终端输出
+ */
+export function buildTerminalNote(context) {
+    const t = context?.terminalTail
+    if (!t || !String(t.text || '').trim()) return ''
+    const limit = 6000
+    let text = String(t.text)
+    if (text.length > limit) text = text.slice(-limit) + '\n...[终端输出已截断]'
+    return '\n\n以下是用户引用的终端输出（' + (t.label || '终端') + ' 最近输出）：\n\n```text\n' + text + '\n```'
+}

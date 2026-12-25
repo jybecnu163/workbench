@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { getAuthToken } from '../api.js'
+import { registerTailReader, readTerminalTail } from './terminalTail'
 import '@xterm/xterm/css/xterm.css'
 
 /** 把 OSC 7 的 file URI 还原为本地路径（兼容 Windows 盘符） */
@@ -125,6 +126,7 @@ export default function TerminalSession({
     term.open(container)
     termRef.current = term
     fitRef.current = fit
+    const unregisterTail = registerTailReader(sessionId, lines => readTerminalTail(term, lines))
 
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = new WebSocket(
@@ -201,6 +203,7 @@ export default function TerminalSession({
     onStatusRef.current?.(sessionId, 'connecting')
 
     return () => {
+      unregisterTail()
       observer.disconnect()
       dataDisposable.dispose()
       ws.close()

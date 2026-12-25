@@ -273,7 +273,44 @@ export function collectSearchCandidates(query, { searchState } = {}) {
   ]
 }
 
-/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区/Git/搜索，后续任务继续注册更多来源） */
+/**
+ * 从已注册终端会话收集 `@terminal` 候选（尾部输出快照）。
+ * @param {string} query 用户输入的片段
+ * @param {{terminalSessions: Array}} sources 会话来源
+ */
+export function collectTerminalCandidates(query, { terminalSessions = [] } = {}) {
+  const q = String(query || '')
+    .trim()
+    .replace(/^terminal:/i, '')
+  const scored = []
+  for (const s of terminalSessions) {
+    const label = s.name || '终端 ' + s.id
+    const score = matchMention(q, 'terminal ' + label)
+    if (score >= 0) scored.push({ s, label, score })
+  }
+  return scored
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 10)
+    .map(({ s, label, score }) => ({
+      id: 'terminal:' + s.id,
+      type: 'terminal',
+      rank: score + 1,
+      title: label,
+      desc: '最近 50 行输出' + (s.cwd ? ' · ' + s.cwd : ''),
+      icon: '⌨',
+      token: '@terminal:' + s.id,
+      chip: {
+        key: 'terminal:' + s.id,
+        type: 'terminal',
+        label: '终端输出 ' + label,
+        icon: '⌨',
+        token: '@terminal:' + s.id,
+        sessionId: s.id,
+      },
+    }))
+}
+
+/** 构建 `@` 补全候选（按匹配分合并文件/目录/工作区/Git/搜索/终端） */
 export function buildMentionCandidates(query, sources) {
   return [
     ...collectFileCandidates(query, sources),
@@ -281,6 +318,7 @@ export function buildMentionCandidates(query, sources) {
     ...collectRootCandidates(query, sources),
     ...collectGitCandidates(query, sources),
     ...collectSearchCandidates(query, sources),
+    ...collectTerminalCandidates(query, sources),
   ].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || a.title.localeCompare(b.title))
 }
 

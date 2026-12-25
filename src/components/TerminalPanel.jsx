@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react'
 import TerminalSession from './TerminalSession'
 import { addSession, ensureSplit, removeSession } from './terminalSessions'
 import { useThemeStore } from '../store/themeStore'
+import { useTerminalStore } from '../store/terminalStore'
 
 const STATUS_LABEL = {
   connecting: '连接中',
@@ -23,9 +24,19 @@ export default function TerminalPanel({ collapsed, onToggle }) {
   const handleStatus = useCallback((id, status) => {
     setStatuses(prev => (prev[id] === status ? prev : { ...prev, [id]: status }))
   }, [])
-  const handleCwd = useCallback((id, cwd) => {
-    setCwds(prev => (prev[id] === cwd ? prev : { ...prev, [id]: cwd }))
-  }, [])
+  const setStoreSessions = useTerminalStore(s => s.setSessions)
+  const setStoreCwd = useTerminalStore(s => s.setCwd)
+  const handleCwd = useCallback(
+    (id, cwd) => {
+      setCwds(prev => (prev[id] === cwd ? prev : { ...prev, [id]: cwd }))
+      setStoreCwd(id, cwd)
+    },
+    [setStoreCwd]
+  )
+
+  useEffect(() => {
+    setStoreSessions(sessions.map(s => ({ id: s.id, name: s.name, cwd: cwds[s.id] || '' })))
+  }, [sessions, cwds, setStoreSessions])
 
   const createSession = () => {
     const created = addSession(sessions)

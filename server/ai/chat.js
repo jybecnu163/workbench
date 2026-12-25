@@ -13,6 +13,7 @@ import {
     buildRootNote,
     buildSearchNote,
     buildSystemPrompt,
+    buildTerminalNote,
 } from './prompts.js'
 import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
@@ -81,6 +82,7 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
         if (context?.priorityRoots?.length) notes.push(await buildRootNote(context, roots))
         if (context?.git) notes.push(await buildGitNote(context, roots))
         notes.push(buildSearchNote(context, roots))
+        notes.push(buildTerminalNote(context))
         const note = notes.filter(Boolean).join('')
         if (note) {
             const last = apiMessages[apiMessages.length - 1]

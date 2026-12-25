@@ -3,6 +3,8 @@ import { useAIStore } from '../store/aiStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import { useEditorStore } from '../store/editorStore'
 import { useSearchStore } from '../store/searchStore'
+import { useTerminalStore } from '../store/terminalStore'
+import { getTerminalTail } from './terminalTail'
 import WorkspaceRootsPanel from './WorkspaceRootsPanel'
 import ProposalDialog from './ProposalDialog'
 import InputCompleter from './InputCompleter'
@@ -45,6 +47,7 @@ export default function AIPanel() {
   const treeCache = useWorkspaceStore(s => s.treeCache)
   const editorTabs = useEditorStore(s => s.tabs)
   const searchState = useSearchStore()
+  const terminalSessions = useTerminalStore(s => s.sessions)
   const activeKey = useEditorStore(s => s.activeKey)
   const [input, setInput] = useState('')
   const [completion, setCompletion] = useState(null)
@@ -96,6 +99,12 @@ export default function AIPanel() {
             hits: attachedRefs.find(r => r.type === 'search').hits,
           }
         : null,
+      terminalTail: attachedRefs.find(r => r.type === 'terminal')
+        ? {
+            label: attachedRefs.find(r => r.type === 'terminal').tailLabel,
+            text: attachedRefs.find(r => r.type === 'terminal').tail,
+          }
+        : null,
     }
   }
 
@@ -109,7 +118,7 @@ export default function AIPanel() {
   const completionItems = completion
     ? completion.kind === '/'
       ? matchSlashCommands(completion.query)
-      : buildMentionCandidates(completion.query, { editorTabs, treeCache, roots, searchState })
+      : buildMentionCandidates(completion.query, { editorTabs, treeCache, roots, searchState, terminalSessions })
     : []
 
   const handleInputChange = e => {
@@ -141,7 +150,10 @@ export default function AIPanel() {
     setInput(next)
     setCompletion(null)
     if (item.chip?.type === 'file') attachFile(item.chip)
-    else if (item.chip) attachRef(item.chip)
+    else if (item.chip?.type === 'terminal') {
+      const tail = getTerminalTail(item.chip.sessionId)
+      attachRef({ ...item.chip, tail, tailLabel: item.title })
+    } else if (item.chip) attachRef(item.chip)
     const pos = completion.start + item.token.length + 1
     requestAnimationFrame(() => {
       const el = textareaRef.current
