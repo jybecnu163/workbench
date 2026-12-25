@@ -46,6 +46,8 @@ export default function AIPanel() {
   const modelRef = useRef(null)
   const roots = useWorkspaceStore(s => s.roots)
   const treeCache = useWorkspaceStore(s => s.treeCache)
+  const mentionIndex = useWorkspaceStore(s => s.mentionIndex)
+  const loadMentionIndex = useWorkspaceStore(s => s.loadMentionIndex)
   const editorTabs = useEditorStore(s => s.tabs)
   const searchState = useSearchStore()
   const terminalSessions = useTerminalStore(s => s.sessions)
@@ -145,10 +147,24 @@ export default function AIPanel() {
     setCompletion(null)
   }
 
+  useEffect(() => {
+    if (completion?.kind !== '@') return
+    for (const r of roots) {
+      if (!mentionIndex[r.id]) loadMentionIndex(r.id).catch(() => {})
+    }
+  }, [completion?.kind, roots, mentionIndex, loadMentionIndex])
+
   const completionItems = completion
     ? completion.kind === '/'
       ? matchSlashCommands(completion.query)
-      : buildMentionCandidates(completion.query, { editorTabs, treeCache, roots, searchState, terminalSessions })
+      : buildMentionCandidates(completion.query, {
+          editorTabs,
+          treeCache,
+          mentionIndex,
+          roots,
+          searchState,
+          terminalSessions,
+        })
     : []
 
   const handleInputChange = e => {

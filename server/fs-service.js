@@ -5,6 +5,7 @@
 export {
     FileConflictError,
     listDir,
+    listIndex,
     readFile,
     readFileSlice,
     resolveFilePath,

@@ -8,6 +8,7 @@ export const useWorkspaceStore = create((set, get) => ({
   activeWorkspaceId: null,
   treeCache: {},
   treeVersion: 0,
+  mentionIndex: {},
   loaded: false,
   async load() {
     const ws = await apiGet('/workspace')
@@ -43,12 +44,12 @@ export const useWorkspaceStore = create((set, get) => ({
   async switchWorkspace(id) {
     await apiPost('/workspace/switch', { id })
     await get().load()
-    set(s => ({ treeCache: {}, treeVersion: s.treeVersion + 1 }))
+    set(s => ({ treeCache: {}, mentionIndex: {}, treeVersion: s.treeVersion + 1 }))
   },
   async createWorkspace(name) {
     await apiPost('/workspace/create', { name })
     await get().load()
-    set(s => ({ treeCache: {}, treeVersion: s.treeVersion + 1 }))
+    set(s => ({ treeCache: {}, mentionIndex: {}, treeVersion: s.treeVersion + 1 }))
   },
   async renameWorkspace(id, name) {
     await apiPost('/workspace/rename', { id, name })
@@ -57,7 +58,7 @@ export const useWorkspaceStore = create((set, get) => ({
   async deleteWorkspace(id) {
     await apiPost('/workspace/delete', { id })
     await get().load()
-    set(s => ({ treeCache: {}, treeVersion: s.treeVersion + 1 }))
+    set(s => ({ treeCache: {}, mentionIndex: {}, treeVersion: s.treeVersion + 1 }))
   },
   async loadDir(rootId, relPath) {
     const key = rootId + ':' + relPath
@@ -67,6 +68,13 @@ export const useWorkspaceStore = create((set, get) => ({
   },
   getDir(rootId, relPath) {
     return get().treeCache[rootId + ':' + relPath]
+  },
+  /** 按需加载某个根目录的扁平文件/目录索引（供 @ 引用补全触达任意层级） */
+  async loadMentionIndex(rootId) {
+    if (get().mentionIndex[rootId]) return get().mentionIndex[rootId]
+    const index = await apiGet('/api/fs/index?rootId=' + encodeURIComponent(rootId))
+    set(s => ({ mentionIndex: { ...s.mentionIndex, [rootId]: index } }))
+    return index
   },
   /** 使某个目录及其子目录的缓存失效，并递增版本号触发重新加载 */
   invalidateTree(rootId, relPath = '') {
@@ -82,7 +90,9 @@ export const useWorkspaceStore = create((set, get) => ({
         if (!relPath || dir === relPath || dir.startsWith(relPath + '/')) continue
         cache[k] = v
       }
-      return { treeCache: cache, treeVersion: s.treeVersion + 1 }
+      const mentionIndex = { ...s.mentionIndex }
+      delete mentionIndex[rootId]
+      return { treeCache: cache, mentionIndex, treeVersion: s.treeVersion + 1 }
     })
   },
 }))

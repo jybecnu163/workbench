@@ -75,6 +75,60 @@ export async function listDir(rootId, relPath = '') {
     return items
 }
 
+/** 单个根目录扁平索引的最大条目数，避免超大目录拖垮补全 */
+const INDEX_LIMIT = 8000
+
+/**
+ * 递归收集授权根目录下的所有文件与目录相对路径，供 `@` 引用补全触达任意层级。
+ * 复用 root.ignore 过滤，不跟随符号链接，超限即停止。
+ * @param {string} rootId 工作目录 ID
+ * @returns {Promise<{files: string[], dirs: string[], truncated: boolean}>}
+ */
+export async function listIndex(rootId) {
+    const root = await getRoot(rootId)
+    if (!root) throw new Error('Root not found')
+    const base = await resolveSafe(root.path, '')
+    const ignore = new Set(root.ignore || [])
+    const files = []
+    const dirs = []
+    let truncated = false
+
+    async function walk(dir, rel) {
+        if (truncated) return
+        let entries
+        try {
+            entries = await fs.readdir(dir, { withFileTypes: true })
+        } catch {
+            return
+        }
+        for (const e of entries) {
+            if (truncated) return
+            if (ignore.has(e.name)) continue
+            const childRel = rel ? rel + '/' + e.name : e.name
+            const full = path.join(dir, e.name)
+            if (e.isSymbolicLink()) continue
+            if (e.isDirectory()) {
+                dirs.push(childRel)
+                if (files.length + dirs.length >= INDEX_LIMIT) {
+                    truncated = true
+                    return
+                }
+                await walk(full, childRel)
+            } else if (e.isFile()) {
+                files.push(childRel)
+                if (files.length + dirs.length >= INDEX_LIMIT) {
+                    truncated = true
+                    return
+                }
+            }
+        }
+    }
+    await walk(base, '')
+    files.sort((a, b) => a.localeCompare(b))
+    dirs.sort((a, b) => a.localeCompare(b))
+    return { files, dirs, truncated }
+}
+
 /**
  * 读取指定根目录下的文本文件全文。
  * 限制 5MB，防止把超大文件读入内存。

@@ -11,6 +11,7 @@ import {
     deletePath,
     FileConflictError,
     listDir,
+    listIndex,
     readFile,
     renamePath,
     resolveFilePath,
@@ -49,6 +50,15 @@ export function registerFsRoutes(app) {
     app.get('/api/fs/tree', async (req, res) => {
         try {
             res.json(await listDir(req.query.rootId, req.query.path || ''))
+        } catch (e) {
+            res.status(400).json({ error: e.message })
+        }
+    })
+
+    /** 列出授权工作目录的全部文件与目录相对路径（供 @ 引用补全） */
+    app.get('/api/fs/index', async (req, res) => {
+        try {
+            res.json(await listIndex(req.query.rootId))
         } catch (e) {
             res.status(400).json({ error: e.message })
         }

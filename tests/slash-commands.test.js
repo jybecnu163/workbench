@@ -27,4 +27,13 @@ describe('斜杠命令与补全触发检测', () => {
     assert.equal(detectTrigger('/fix ', 5), null)
     assert.equal(detectTrigger('hello', 5), null)
   })
+
+  it('detectTrigger 允许 @ 后包含路径分隔符', () => {
+    assert.deepEqual(detectTrigger('@src/components/Button', 22), {
+      kind: '@',
+      query: 'src/components/Button',
+      start: 0,
+    })
+    assert.deepEqual(detectTrigger('请看 @src/', 9), { kind: '@', query: 'src/', start: 3 })
+  })
 })

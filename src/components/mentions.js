@@ -19,17 +19,55 @@ export function matchMention(query, text) {
 }
 
 /**
- * 从已打开 tabs 与 workspaceStore.treeCache 已加载的文件名收集 `@file` 候选。
- * 第一版不额外请求后端，避免输入 `@` 时产生磁盘扫描。
- * @param {string} query 用户输入的文件名片段
- * @param {{editorTabs: Array, treeCache: Object}} sources 候选来源
+ * 按路径片段匹配（query 含 `/` 时启用）：逐段按顺序匹配路径段开头，允许跳过多级子目录。
+ * 例如 `src/comp/Button` 命中 `src/components/ui/Button.jsx`；`src/` 命中 `src` 下所有条目。
+ * @param {string} query 用户输入
+ * @param {string} path 相对路径
+ * @returns {number} 匹配分（越小越靠前），不匹配返回 -1
+ */
+export function matchPathQuery(query, path) {
+  const q = String(query || '')
+    .trim()
+    .toLowerCase()
+  const p = String(path || '').toLowerCase()
+  if (!q.includes('/')) return -1
+  const parts = q.split('/').filter(Boolean)
+  if (!parts.length) return -1
+  let pos = 0
+  let score = 0
+  for (const part of parts) {
+    let idx = -1
+    for (let i = pos; i <= p.length - part.length; i++) {
+      if ((i === 0 || p[i - 1] === '/') && p.startsWith(part, i)) {
+        idx = i
+        break
+      }
+    }
+    if (idx < 0) return -1
+    score += idx - pos
+    pos = idx + part.length
+  }
+  if (q.endsWith('/') && !p.includes(q)) return -1
+  return score
+}
+
+/**
+ * 从已打开 tabs、treeCache 与后端扁平索引 mentionIndex 收集 `@file` 候选。
+ * mentionIndex 形如 `{ [rootId]: {files: string[], dirs: string[]} }`，
+ * 使 `@` 可触达任意层级目录及其下的文件；query 含 `/` 时按路径匹配。
+ * @param {string} query 用户输入的文件名或路径片段
+ * @param {{editorTabs: Array, treeCache: Object, mentionIndex?: Object}} sources 候选来源
  * @returns {Array} 候选项列表
  */
-export function collectFileCandidates(query, { editorTabs = [], treeCache = {} } = {}) {
+export function collectFileCandidates(query, { editorTabs = [], treeCache = {}, mentionIndex = {} } = {}) {
   const seen = new Map()
   const add = item => {
     if (!item || !item.path || seen.has(item.key)) return
     seen.set(item.key, item)
+  }
+  const addPath = (rootId, rel) => {
+    if (!rel) return
+    add({ key: rootId + ':' + rel, rootId, path: rel, name: rel.split('/').pop() })
   }
 
   // 已打开的标签优先
@@ -52,48 +90,61 @@ export function collectFileCandidates(query, { editorTabs = [], treeCache = {} }
     const dir = cacheKey.slice(colon + 1)
     for (const entry of entries) {
       if (entry.type && entry.type !== 'file') continue
-      const rel = dir ? dir + '/' + entry.name : entry.name
-      add({ key: rootId + ':' + rel, rootId, path: rel, name: entry.name })
+      addPath(rootId, dir ? dir + '/' + entry.name : entry.name)
     }
   }
 
+  // 后端扁平索引：覆盖未展开的子目录
+  for (const [rootId, index] of Object.entries(mentionIndex)) {
+    for (const rel of index?.files || []) addPath(rootId, rel)
+  }
+
+  const byPath = String(query || '').includes('/')
   const scored = []
   for (const item of seen.values()) {
-    const nameScore = matchMention(query, item.name)
-    const pathScore = matchMention(query, item.path)
-    const s = nameScore >= 0 ? nameScore : pathScore >= 0 ? pathScore + 10 : -1
+    let s
+    if (byPath) {
+      s = matchPathQuery(query, item.path)
+    } else {
+      const nameScore = matchMention(query, item.name)
+      const pathScore = matchMention(query, item.path)
+      s = nameScore >= 0 ? nameScore : pathScore >= 0 ? pathScore + 10 : -1
+    }
     if (s >= 0) scored.push({ item, s })
   }
   return scored
-    .sort((a, b) => a.s - b.s || a.item.name.localeCompare(b.item.name))
+    .sort((a, b) => a.s - b.s || a.item.path.localeCompare(b.item.path))
     .slice(0, 30)
-    .map(({ item, s }) => ({
-      id: 'file:' + item.key,
-      type: 'file',
-      rank: s,
-      title: item.name,
-      desc: item.path,
-      icon: '📄',
-      token: '@' + item.name,
-      chip: {
-        key: item.key,
+    .map(({ item, s }) => {
+      const token = '@' + (byPath ? item.path : item.name)
+      return {
+        id: 'file:' + item.key,
         type: 'file',
-        label: item.name,
+        rank: s,
+        title: byPath ? item.path : item.name,
+        desc: item.path,
         icon: '📄',
-        token: '@' + item.name,
-        rootId: item.rootId,
-        path: item.path,
-        name: item.name,
-      },
-    }))
+        token,
+        chip: {
+          key: item.key,
+          type: 'file',
+          label: item.name,
+          icon: '📄',
+          token,
+          rootId: item.rootId,
+          path: item.path,
+          name: item.name,
+        },
+      }
+    })
 }
 
 /**
- * 从已缓存目录树与 roots 收集 `@dir` 候选（目录片段）。
- * @param {string} query 用户输入的目录片段
- * @param {{roots: Array, treeCache: Object}} sources 候选来源
+ * 从已缓存目录树、roots 与后端扁平索引收集 `@dir` 候选（目录片段）。
+ * @param {string} query 用户输入的目录片段或路径
+ * @param {{roots: Array, treeCache: Object, mentionIndex?: Object}} sources 候选来源
  */
-export function collectDirCandidates(query, { roots = [], treeCache = {} } = {}) {
+export function collectDirCandidates(query, { roots = [], treeCache = {}, mentionIndex = {} } = {}) {
   const seen = new Map()
   const add = (rootId, relPath, label) => {
     const key = 'dir:' + rootId + ':' + relPath
@@ -106,31 +157,41 @@ export function collectDirCandidates(query, { roots = [], treeCache = {} } = {})
     if (colon < 0) continue
     add(cacheKey.slice(0, colon), cacheKey.slice(colon + 1))
   }
+  for (const [rootId, index] of Object.entries(mentionIndex)) {
+    for (const rel of index?.dirs || []) add(rootId, rel)
+  }
+  const byPath = String(query || '').includes('/')
   const scored = []
   for (const d of seen.values()) {
     const label = d.label || d.path + '/'
-    const s = Math.min(matchMention(query, label), matchMention(query, d.path || '/'))
+    let s
+    if (byPath) {
+      s = d.path ? matchPathQuery(query, d.path) : -1
+    } else {
+      s = Math.min(matchMention(query, label), matchMention(query, d.path || '/'))
+    }
     if (s >= 0) scored.push({ d, s })
   }
   return scored
-    .sort((a, b) => a.s - b.s || a.d.label.localeCompare(b.d.label))
+    .sort((a, b) => a.s - b.s || a.d.path.localeCompare(b.d.path))
     .slice(0, 20)
     .map(({ d, s }) => {
       const name = d.path ? d.path.split('/').pop() + '/' : d.label
+      const token = '@' + (d.path || d.label.replace(/\/$/, ''))
       return {
         id: d.key,
         type: 'dir',
         rank: s + 0.5,
-        title: name,
+        title: byPath && d.path ? d.path + '/' : name,
         desc: d.path || d.label,
         icon: '📁',
-        token: '@' + (d.path || d.label.replace(/\/$/, '')),
+        token,
         chip: {
           key: d.key,
           type: 'dir',
           label: '目录 ' + (d.path || d.label),
           icon: '📁',
-          token: '@' + (d.path || d.label.replace(/\/$/, '')),
+          token,
           rootId: d.rootId,
           path: d.path,
         },

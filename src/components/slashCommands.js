@@ -33,7 +33,7 @@ export function matchSlashCommands(query) {
 
 /**
  * 检测光标前的补全触发片段（`/` 或 `@`）。
- * 要求触发符位于行首或空白之后，且到光标之间无空白或另一个触发符。
+ * 要求触发符位于行首或空白之后；`/` 命令不含 `/`，`@` 引用允许路径分隔符 `/`。
  * @param {string} text 输入框全文
  * @param {number} caret 光标位置
  * @returns {{kind: string, query: string, start: number} | null}
@@ -41,8 +41,13 @@ export function matchSlashCommands(query) {
 export function detectTrigger(text, caret) {
   const before = String(text || '').slice(0, Math.max(0, caret))
   const m = before.match(/(?:^|[\s])([/@])([^\s/@]*)$/)
-  if (!m) return null
-  const query = m[2]
-  const start = before.length - query.length - 1
-  return { kind: m[1], query, start }
+  if (m) {
+    return { kind: m[1], query: m[2], start: before.length - m[2].length - 1 }
+  }
+  // `@` 后允许路径分隔符，如 @src/components/Button
+  const pm = before.match(/(?:^|[\s])(@)([^\s@]*)$/)
+  if (pm) {
+    return { kind: '@', query: pm[2], start: before.length - pm[2].length - 1 }
+  }
+  return null
 }

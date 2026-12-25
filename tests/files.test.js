@@ -31,6 +31,20 @@ after(async () => {
 })
 
 describe('fs/files 读写与安全约束', () => {
+  it('listIndex 递归列出任意层级文件与目录并遵循 ignore', async () => {
+    const deep = path.join(tmp, 'src', 'components', 'ui')
+    await fs.mkdir(deep, { recursive: true })
+    await fs.mkdir(path.join(tmp, 'node_modules', 'pkg'), { recursive: true })
+    await fs.writeFile(path.join(deep, 'Button.jsx'), 'export {}')
+    await fs.writeFile(path.join(tmp, 'node_modules', 'pkg', 'index.js'), 'x')
+    const idx = await files.listIndex(rootId)
+    assert.ok(idx.files.includes('src/components/ui/Button.jsx'))
+    assert.ok(idx.dirs.includes('src'))
+    assert.ok(idx.dirs.includes('src/components'))
+    assert.ok(idx.dirs.includes('src/components/ui'))
+    assert.ok(!idx.files.some(f => f.startsWith('node_modules/')))
+  })
+
   it('expectedContent 不符时抛 FileConflictError 且保留磁盘内容', async () => {
     await files.writeFile(rootId, 'conflict.txt', 'v1')
     await assert.rejects(

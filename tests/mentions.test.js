@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   matchMention,
+  matchPathQuery,
   collectFileCandidates,
   collectDirCandidates,
   collectRootCandidates,
@@ -114,6 +115,33 @@ describe('@ 文件引用补全', () => {
     ]
     assert.deepEqual(extractRunCommand('@run npm test', { roots }), { rootId: 'r2', command: 'npm test' })
     assert.equal(extractRunCommand('普通消息', { roots }), null)
+  })
+
+  it('matchPathQuery 按目录前缀与相对路径匹配', () => {
+    assert.ok(matchPathQuery('src/comp', 'src/components/Button.jsx') >= 0)
+    assert.equal(matchPathQuery('src/comp', 'src/App.jsx'), -1)
+    assert.equal(matchPathQuery('src/', 'src/App.jsx'), 0)
+    assert.equal(matchPathQuery('App', 'src/App.jsx'), -1)
+  })
+
+  it('扁平索引让 @file 与 @dir 触达任意层级目录与文件', () => {
+    const index = {
+      root1: {
+        files: ['src/App.jsx', 'src/components/ui/Button.jsx', 'docs/guide.md'],
+        dirs: ['src', 'src/components', 'src/components/ui', 'docs'],
+      },
+    }
+    const deep = collectFileCandidates('src/comp/Button', { mentionIndex: index })
+    assert.equal(deep.length, 1)
+    assert.equal(deep[0].chip.path, 'src/components/ui/Button.jsx')
+    assert.equal(deep[0].token, '@src/components/ui/Button.jsx')
+
+    const inDir = collectFileCandidates('docs/', { mentionIndex: index })
+    assert.equal(inDir.length, 1)
+    assert.equal(inDir[0].chip.path, 'docs/guide.md')
+
+    const dirs = collectDirCandidates('src/components/', { mentionIndex: index })
+    assert.ok(dirs.some(d => d.chip.path === 'src/components/ui'))
   })
 
   it('removeToken 删除 chip 对应的 token 并清理多余空格', () => {
