@@ -3,6 +3,7 @@ import { create } from 'zustand'
 
 // 导入自定义的 API 函数
 import { streamChat, apiGet, apiPost } from '../api.js'
+import { useEditorStore } from './editorStore.js'
 
 let activeController = null
 
@@ -243,6 +244,25 @@ export const useAIStore = create((set, get) => ({
             proposals: s.proposals.some(p => p.id === proposal.id) ? s.proposals : [...s.proposals, proposal],
             status: '有操作需要确认',
           }))
+        },
+        onOpenFile: info => {
+          if (info.mode === 'open' && info.rootId && info.path) {
+            useEditorStore
+              .getState()
+              .openFile(info.rootId, info.path, info.line)
+              .catch(() => {})
+            insertBeforeAssistant({
+              role: 'tool',
+              content: '已在编辑区打开 ' + info.path,
+            })
+          } else if (info.mode === 'choose' && Array.isArray(info.files) && info.files.length) {
+            insertBeforeAssistant({
+              id: 'picker_' + suffix,
+              role: 'file-picker',
+              title: '找到 ' + info.files.length + ' 个匹配文件，请选择要打开的文件：',
+              files: info.files,
+            })
+          }
         },
         signal: controller.signal,
         onAbort: () => {

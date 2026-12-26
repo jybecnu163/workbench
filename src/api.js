@@ -166,10 +166,11 @@ export function subscribeEvents(handlers, { onOpen, onReconnect } = {}) {
  * @param {Function} [options.onError] - Callback for error events.
  * @param {Function} [options.onToolCall] - Callback for tool call events.
  * @param {Function} [options.onToolResult] - Callback for tool result events.
+ * @param {Function} [options.onOpenFile] - Callback for open_file events.
  */
 export async function streamChat(
   body,
-  { onToken, onDone, onError, onToolCall, onToolResult, onProposal, onThinking, signal, onAbort }
+  { onToken, onDone, onError, onToolCall, onToolResult, onProposal, onThinking, onOpenFile, signal, onAbort }
 ) {
   let res
   try {
@@ -223,6 +224,7 @@ export async function streamChat(
           else if (event === 'tool_call') onToolCall && onToolCall(parsed)
           else if (event === 'tool_result') onToolResult && onToolResult(parsed)
           else if (event === 'proposal') onProposal && onProposal(parsed)
+          else if (event === 'open_file') onOpenFile && onOpenFile(parsed)
           else if (event === 'done') {
             finished = true
             onDone && onDone()

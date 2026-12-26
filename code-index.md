@@ -267,13 +267,13 @@
 
 ### `server/ai/tools.js` — 工具定义与执行
 
-| 名称                                          | 类型 | 说明                                                                                                                  |
-| --------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------- |
-| `TOOLS`                                       | 常量 | 暴露给 Ollama 的函数签名（`list_dir`/`read_file`/`write_file`/`patch_file`/`delete_file`）                            |
-| `actionLabel(name, args)`                     | 导出 | 生成工具调用的中文简短说明                                                                                            |
-| `resolveTarget(args, roots, attachedFiles)`   | 导出 | 根据附件与授权根目录推断省略的 `rootId`/`path`                                                                        |
-| `applyToolDirect(name, args, roots, context)` | 导出 | 提案批准后直接执行写盘并调用 `markAiWrite` 标记来源                                                                   |
-| `executeTool(name, args, roots, context)`     | 导出 | 执行工具调用并返回 `{ok, ...}`；写操作（`write_file`/`patch_file`/`delete_file`）先生成带分块 diff 的提案，不直接落盘 |
+| 名称                                          | 类型 | 说明                                                                                                                 |
+| --------------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------- |
+| `TOOLS`                                       | 常量 | 暴露给 Ollama 的函数签名（`list_dir`/`read_file`/`write_file`/`patch_file`/`delete_file`/`run_command`/`open_file`） |
+| `actionLabel(name, args)`                     | 导出 | 生成工具调用的中文简短说明                                                                                           |
+| `resolveTarget(args, roots, attachedFiles)`   | 导出 | 根据附件与授权根目录推断省略的 `rootId`/`path`                                                                       |
+| `applyToolDirect(name, args, roots, context)` | 导出 | 提案批准后直接执行写盘并调用 `markAiWrite` 标记来源                                                                  |
+| `executeTool(name, args, roots, context)`     | 导出 | 执行工具调用并返回 `{ok, ...}`；写操作先生成带分块 diff 的提案，`open_file` 返回单命中或候选列表                     |
 
 ### `server/ai/diff.js` — 行级 diff 分块与部分应用
 
@@ -314,6 +314,15 @@
 | ------------------------------ | ---- | ----------------------------------------------------------------------------------------------------------- |
 | `parsePathLabeledBlocks(text)` | 导出 | 解析「路径标注 + 代码块」配对（支持 `###`/`**`/`文件：` 前缀与 ` ```lang:path `），返回 `[{path, content}]` |
 | `claimsFileWritten(text)`      | 导出 | 检测回复是否声称「已创建/已写入/已保存」，用于识别虚假落盘                                                  |
+
+### `server/ai/open-file.js` — AI 查找并打开文件
+
+| 名称                                           | 类型 | 说明                                                                        |
+| ---------------------------------------------- | ---- | --------------------------------------------------------------------------- |
+| `extractOpenQuery(text)`                       | 导出 | 从「找到并打开某文件」类请求中提取查询词，过滤过泛指代与主句                |
+| `normalizePath(p)` / `scoreMatch(filePath, q)` | 导出 | 归一化分隔符并打分（精确路径 > 文件名 > 后缀 > 前缀 > 路径包含 > 逐段跳级） |
+| `matchFilesInIndexes(indexes, query, limit?)`  | 导出 | 按相关度排序并限制候选数（默认 20）                                         |
+| `findFilesForOpen(roots, query, limit?)`       | 导出 | 复用 `listIndex` 在授权根目录内查找（遵循 `root.ignore`、跳过符号链接）     |
 
 `server/ai/prompts.js` 另导出 `buildDirNote` / `buildRootNote` / `buildGitNote` / `buildSearchNote` / `buildTerminalNote`（`@dir`/`@root`/`@git`/`@search`/`@terminal` 上下文摘要）；`server/ai/chat.js` 导出 `authorizedRoots` 并按 `priorityRoots` 排序。
 
@@ -356,17 +365,17 @@
 
 失败时在 `Error` 上附加 `status` 与 `data`，并经 `notify` 推送统一通知（`{silent}` 或 409 抑制）。
 
-| 方法                                               | 类型 | 说明                                                                                                                           |
-| -------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `bootstrapAuth()` / `getAuthToken()`               | 导出 | 从 `/api/health` 获取并缓存鉴权 token（sessionStorage），供 REST/SSE/WS 使用                                                   |
-| `request(url, options)`                            | 内部 | 统一 `fetch` 封装、token 注入与错误处理                                                                                        |
-| `apiGet(url, opts)`                                | 导出 | GET 请求                                                                                                                       |
-| `apiPost(url, body, signal, opts)`                 | 导出 | POST JSON 请求，支持 `AbortSignal` 取消请求                                                                                    |
-| `apiPut(url, body, opts)`                          | 导出 | PUT JSON 请求                                                                                                                  |
-| `apiPatch(url, body, opts)`                        | 导出 | PATCH JSON 请求                                                                                                                |
-| `apiDelete(url, body?, opts?)`                     | 导出 | DELETE 请求                                                                                                                    |
-| `subscribeEvents(handlers, {onOpen, onReconnect})` | 导出 | 建立带 token 的 `/api/events` EventSource 并按事件名分发，重连时触发 `onReconnect` 补齐状态                                    |
-| `streamChat(body, callbacks)`                      | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onThinking/onToolCall/onToolResult/onProposal/onDone/onError/onAbort`，支持 `signal` |
+| 方法                                               | 类型 | 说明                                                                                                                                      |
+| -------------------------------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `bootstrapAuth()` / `getAuthToken()`               | 导出 | 从 `/api/health` 获取并缓存鉴权 token（sessionStorage），供 REST/SSE/WS 使用                                                              |
+| `request(url, options)`                            | 内部 | 统一 `fetch` 封装、token 注入与错误处理                                                                                                   |
+| `apiGet(url, opts)`                                | 导出 | GET 请求                                                                                                                                  |
+| `apiPost(url, body, signal, opts)`                 | 导出 | POST JSON 请求，支持 `AbortSignal` 取消请求                                                                                               |
+| `apiPut(url, body, opts)`                          | 导出 | PUT JSON 请求                                                                                                                             |
+| `apiPatch(url, body, opts)`                        | 导出 | PATCH JSON 请求                                                                                                                           |
+| `apiDelete(url, body?, opts?)`                     | 导出 | DELETE 请求                                                                                                                               |
+| `subscribeEvents(handlers, {onOpen, onReconnect})` | 导出 | 建立带 token 的 `/api/events` EventSource 并按事件名分发，重连时触发 `onReconnect` 补齐状态                                               |
+| `streamChat(body, callbacks)`                      | 导出 | 消费 `/api/ai/chat` SSE 流并回调 `onToken/onThinking/onToolCall/onToolResult/onProposal/onOpenFile/onDone/onError/onAbort`，支持 `signal` |
 
 ### `src/editor/setup.js` — CodeMirror 6 工厂
 
@@ -461,16 +470,16 @@
 
 状态：`messages`、`streaming`、`status`、`models`、`model`、`modelsError`、`loadingModels`、`panelTab`、`attachedFiles`、`proposals`。
 
-| 方法                                                                                           | 类型        | 说明                                                                                            |
-| ---------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
-| `loadMessages()` / `saveMessages()` / `trimMessages()`                                         | 内部 / 导出 | 恢复、防抖持久化与裁剪对话历史（最多 60 条 / 500KB）                                            |
-| `setPanelTab(panelTab)`                                                                        | Action      | 切换「AI 对话 / 工作目录」标签                                                                  |
-| `attachFile(file)` / `removeAttachedFile(key)` / `clearAttachedFiles()`                        | Action      | 附件增删                                                                                        |
-| `clearMessages()`                                                                              | Action      | 清空对话历史并移除本地存储                                                                      |
-| `loadModels()` / `setModel(name)`                                                              | Action      | 加载 Ollama 模型列表 / 设置并持久化选中模型                                                     |
-| `removeProposal(id)` / `approveProposal(id, context, selectedHunkIds)` / `discardProposal(id)` | Action      | 管理待确认提案的逐块批准与丢弃                                                                  |
-| `send(content, context)`                                                                       | Action      | 发送消息并通过 `streamChat` 处理思考/回答/工具/提案/错误事件，以 `AbortController` 管理当前请求 |
-| `stop()`                                                                                       | Action      | 中止当前生成与工具循环，复位 `streaming` 并提示「已停止生成」                                   |
+| 方法                                                                                           | 类型        | 说明                                                                                                     |
+| ---------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `loadMessages()` / `saveMessages()` / `trimMessages()`                                         | 内部 / 导出 | 恢复、防抖持久化与裁剪对话历史（最多 60 条 / 500KB）                                                     |
+| `setPanelTab(panelTab)`                                                                        | Action      | 切换「AI 对话 / 工作目录」标签                                                                           |
+| `attachFile(file)` / `removeAttachedFile(key)` / `clearAttachedFiles()`                        | Action      | 附件增删                                                                                                 |
+| `clearMessages()`                                                                              | Action      | 清空对话历史并移除本地存储                                                                               |
+| `loadModels()` / `setModel(name)`                                                              | Action      | 加载 Ollama 模型列表 / 设置并持久化选中模型                                                              |
+| `removeProposal(id)` / `approveProposal(id, context, selectedHunkIds)` / `discardProposal(id)` | Action      | 管理待确认提案的逐块批准与丢弃                                                                           |
+| `send(content, context)`                                                                       | Action      | 发送消息并通过 `streamChat` 处理思考/回答/工具/提案/打开文件/错误事件，以 `AbortController` 管理当前请求 |
+| `stop()`                                                                                       | Action      | 中止当前生成与工具循环，复位 `streaming` 并提示「已停止生成」                                            |
 
 ---
 
@@ -533,10 +542,10 @@
 
 ### `AIPanel.jsx` — AI 对话面板
 
-| 方法/组件           | 类型 | 说明                                                                                             |
-| ------------------- | ---- | ------------------------------------------------------------------------------------------------ |
-| `formatSize(bytes)` | 内部 | 格式化模型体积（MB/GB）                                                                          |
-| `AIPanel()`         | 组件 | 「AI 对话 / 工作目录」切换、对话消息流、模型选择器、附件区、提案确认与上下文组装（`handleSend`） |
+| 方法/组件           | 类型 | 说明                                                                                                                            |
+| ------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `formatSize(bytes)` | 内部 | 格式化模型体积（MB/GB）                                                                                                         |
+| `AIPanel()`         | 组件 | 「AI 对话 / 工作目录」切换、对话消息流、文件选择列表（`file-picker`）、模型选择器、附件区、提案确认与上下文组装（`handleSend`） |
 
 ### `WorkspaceRootsPanel.jsx` — 工作区与工作目录管理面板
 
@@ -587,10 +596,10 @@
 | 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js`                      |
 | 构建配置       | 1      | `vite.config.js`                                                                                                                                                   |
 | 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                                      |
-| AI 模块        | 11     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、写提案兜底、聚合出口                                                                               |
+| AI 模块        | 12     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、写提案兜底、查找并打开、聚合出口                                                                   |
 | 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                                               |
 | 前端入口与工具 | 11     | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`、`slashCommands.js`、`mentions.js`、`terminalTail.js`、`chatScroll.js` |
 | 前端状态管理   | 7      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`、`searchStore`、`terminalStore`                                                             |
 | 前端组件       | 17     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/输入补全/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`、`InputCompleter.jsx`）       |
 
-合计 76 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 11 + 路由 8 = `server/` 40 个；前端入口与工具 11 + 状态管理 7 + 组件 17 = `src/` 35 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 36 个测试文件、168 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
+合计 77 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 12 + 路由 8 = `server/` 41 个；前端入口与工具 11 + 状态管理 7 + 组件 17 = `src/` 35 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 37 个测试文件、176 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。

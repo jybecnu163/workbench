@@ -87,6 +87,20 @@ describe('SSE 重连与 streamChat 中断提示', () => {
     assert.equal(errors.length, 0)
   })
 
+  it('streamChat 分发 open_file 事件', async () => {
+    const payload = { mode: 'open', rootId: 'r1', path: 'src/chatScroll.js' }
+    const choose = { mode: 'choose', files: [{ rootId: 'r1', path: 'src/chat.js', name: 'chat.js' }] }
+    globalThis.fetch = async () =>
+      makeSseStream([
+        'event: open_file\ndata: ' + JSON.stringify(payload) + '\n\n',
+        'event: open_file\ndata: ' + JSON.stringify(choose) + '\n\n',
+        'event: done\ndata: {}\n\n',
+      ])
+    const opened = []
+    await streamChat({ messages: [] }, { onOpenFile: info => opened.push(info) })
+    assert.deepEqual(opened, [payload, choose])
+  })
+
   it('流在 done 前结束触发“生成中断，可重试”', async () => {
     globalThis.fetch = async () => makeSseStream(['event: token\ndata: {"text":"partial"}\n\n'])
     const errors = []

@@ -41,6 +41,7 @@ export function buildSystemPrompt(context, roots) {
         'Always use a rootId from the authorized roots below and a path relative to that root. ' +
         'Never access paths outside these roots. ' +
         'You may call run_command to run a restricted development command (e.g. tests, lint, git read-only queries) inside an authorized root; it requires explicit user confirmation and only an allowlist of safe commands is permitted. ' +
+        'When the user asks to find and open a file, call open_file with a filename or path fragment; a single match opens directly in the editor, multiple matches show a clickable candidate list in chat. ' +
         'Authorized roots:\n' +
         rootList +
         activeFile +

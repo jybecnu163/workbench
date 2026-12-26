@@ -16,6 +16,7 @@ import { createProposal } from './proposals.js'
 import { computeDiffHunks, buildDiff } from './diff.js'
 import { markAiWrite } from './write-source.js'
 import { runCommand, validateCommand } from './run-command.js'
+import { findFilesForOpen } from './open-file.js'
 
 /** 暴露给 Ollama 的函数签名（JSON Schema 描述） */
 export const TOOLS = [
@@ -117,6 +118,23 @@ export const TOOLS = [
             },
         },
     },
+    {
+        type: 'function',
+        function: {
+            name: 'open_file',
+            description:
+                '按文件名或相对路径片段在授权工作目录中查找文件并在编辑器中打开。命中单个文件时直接打开；命中多个文件时在对话区显示候选列表供用户选择。',
+            parameters: {
+                type: 'object',
+                properties: {
+                    query: { type: 'string', description: '文件名或相对路径片段，如 chatScroll.js 或 server/ai/chat' },
+                    rootId: { type: 'string', description: '可选，限定在某个工作目录内查找' },
+                    line: { type: 'number', description: '可选，打开后跳转到的行号' },
+                },
+                required: ['query'],
+            },
+        },
+    },
 ]
 
 /**
@@ -133,6 +151,7 @@ export function actionLabel(name, args) {
     if (name === 'patch_file') return '修改文件 ' + p
     if (name === 'delete_file') return '删除文件 ' + p
     if (name === 'run_command') return '执行命令 ' + (args.command || '')
+    if (name === 'open_file') return '查找并打开文件 ' + (args.query || '')
     return name
 }
 
@@ -310,6 +329,24 @@ export async function executeTool(name, args, roots, context) {
         return { ok: false, rootId: root.id, path: relPath, error: '该工作目录为只读' }
     }
     try {
+        // 文件查找跨授权根目录，无需解析单一 target，直接返回单命中或候选列表
+        if (name === 'open_file') {
+            const query = typeof args.query === 'string' ? args.query.trim() : ''
+            if (!query) return { ok: false, error: '缺少 query' }
+            const scope =
+                args.rootId && roots.some(r => r.id === args.rootId) ? roots.filter(r => r.id === args.rootId) : roots
+            const matches = await findFilesForOpen(scope, query)
+            if (!matches.length) return { ok: false, error: '未找到匹配文件：' + query }
+            return {
+                ok: true,
+                matches: matches.map(m => ({
+                    rootId: m.rootId,
+                    rootName: m.rootName,
+                    path: m.path,
+                    name: m.name,
+                })),
+            }
+        }
         // 命令执行必须先经白名单校验并生成待确认提案，禁止直接运行
         if (name === 'run_command') {
             const command = typeof args.command === 'string' ? args.command : ''

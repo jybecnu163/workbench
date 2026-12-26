@@ -30,7 +30,7 @@
 │  │               terminal-service · terminal-state · pty-service · fs-service · shutdown · logger     │
 │  ├─ fs/          files.js（原子写盘、冲突检测、增删改）· browse.js                                   │
 │  ├─ ai/          chat.js（编排）· ollama.js（通信）· tools.js · prompts.js · parsers.js              │
-│  │               diff.js · proposals.js · write-source.js · run-command.js（受控命令）              │
+│  │               diff.js · proposals.js · write-source.js · run-command.js · open-file.js           │
 │  └─ config.js    公共常量与环境变量                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────┘
         │ fs/promises · chokidar · node-pty           │ HTTP/SSE
@@ -160,7 +160,7 @@ src/
 
 - `workspaceStore`：`workspaces` 与 `activeWorkspaceId` 维护多工作区；`treeCache` 以 `rootId:relPath` 为键，`invalidateTree(rootId, relPath)` 清除该目录及子目录缓存并递增 `treeVersion`，驱动懒加载组件重新拉取；切换/新建/删除工作区后清空树缓存。
 - `editorStore`：每个标签维护 `content`（编辑器当前内容）、`diskContent`（最近已知的磁盘基线）、`dirty`、`reloadVersion`（外部重载信号）、`conflict`（外部修改冲突）；模块级 `pendingSaves` 区分自身写盘与外部修改，`inflightChecks` 串行化同一文件的磁盘校验；`hydrateTabs` 从 localStorage 恢复标签，`reconcileAllTabs` 启动时逐一做磁盘同步检查。
-- `aiStore`：通过 `streamChat` 消费 SSE 事件，追加助手回答与工具执行消息；`proposals` 管理待确认写盘提案；`stop()` 以 `AbortController` 中止当前生成与工具循环；发送消息时携带 `roots`、`activeFile`、`attachedFiles` 上下文。
+- `aiStore`：通过 `streamChat` 消费 SSE 事件，追加助手回答与工具执行消息；`onOpenFile` 收到单文件 `open` 事件直接调用 `editorStore.openFile`，多文件 `choose` 事件插入 `file-picker` 消息渲染可点击列表；`proposals` 管理待确认写盘提案；`stop()` 以 `AbortController` 中止当前生成与工具循环；发送消息时携带 `roots`、`activeFile`、`attachedFiles` 上下文。
 - `themeStore`：`getInitialTheme()` 读取 `workbench.theme`（默认 `dark`），`setTheme()`/`toggle()` 同步 `document.documentElement.dataset.theme` 并派发 `workbench:theme-change`，CodeMirror 与 xterm 据此切换配色。
 - `toastStore`：统一通知中心，`notify()` 派发 `workbench:notify`，`initToastBridge()` 在 `main.jsx` 桥接到 store，最多保留 5 条、4 秒自动消失。
 
@@ -217,12 +217,13 @@ server/
 │  ├─ ollama.js              createSender / listModels / streamOnce（支持中止与超时）
 │  ├─ prompts.js             buildSystemPrompt / buildAttachmentNote
 │  ├─ parsers.js             JSON/松散工具对象/文本工具调用/代码块解析
-│  ├─ tools.js               TOOLS 定义、actionLabel、resolveTarget、executeTool
+│  ├─ tools.js               TOOLS 定义（含 open_file）、actionLabel、resolveTarget、executeTool
 │  ├─ diff.js                computeDiffHunks / applySelectedHunks / buildDiff（LCS 分块）
 │  ├─ proposals.js           createProposal / approveProposal / discardProposal（TTL 10 分钟）
 │  ├─ write-source.js        markAiWrite / consumeAiWrite / clearAiWrites（AI 写盘来源标记）
 │  ├─ run-command.js         parseCommand / validateCommand / runCommand（白名单 + execFile + 输出截断）
-│  └─ write-fallback.js      parsePathLabeledBlocks / claimsFileWritten（无工具调用时的写提案兜底解析）
+│  ├─ write-fallback.js      parsePathLabeledBlocks / claimsFileWritten（无工具调用时的写提案兜底解析）
+│  └─ open-file.js           extractOpenQuery / scoreMatch / matchFilesInIndexes / findFilesForOpen（查找并打开）
 └─ routes/
    ├─ health.js  git.js  workspace.js  fs.js  search.js  events.js  ai.js  terminal.js
 ```
@@ -281,6 +282,7 @@ event: token          data: {"text":"..."}
 event: tool_call      data: {"name":"read_file","summary":"..."}
 event: tool_result    data: {"ok":true,"summary":"..."}
 event: proposal       data: {"id":"...","hunks":[...],"diff":"..."}
+event: open_file      data: {"mode":"open","rootId":"...","path":"...","line":12} 或 {"mode":"choose","files":[...]}
 event: done           data: {}
 event: error          data: {"message":"..."}
 ```
@@ -322,6 +324,7 @@ event: error          data: {"message":"..."}
    - `run_command` 与 `@run <命令>` 走 `run-command.js`：`parseCommand` 拒绝 shell 元字符、`validateCommand` 校验白名单与危险命令（含 npm/npx 子命令与脚本白名单）、`runCommand` 以 `execFile` 参数数组在授权非只读根目录执行并截断输出（8000 字符 / 10 秒超时），且必须先经提案确认，取消则不执行。
 5. 写操作先生成带 LCS 分块 diff 的提案（`createProposal`，TTL 10 分钟）而非直接落盘；`ProposalDialog` 支持逐块勾选，`approveProposal` 写盘前重新比对磁盘内容防止覆盖人工改动，仅应用选中 hunks。写盘后 `markAiWrite` 登记来源，让 watcher 标记该次 `file-change` 为 `source:'ai'`。
 6. 若模型未调用写工具却只打印内容并声称「已创建/已写入」，`chat.js` 由 `write-fallback.js` 的 `parsePathLabeledBlocks` 解析「路径标注 + 代码块」配对（不依赖附件），逐个生成 `write_file` 待确认提案并推送澄清消息；无路径标注时强制再试一轮要求调用 `write_file`；检测到虚假完成声明但全程未落盘时给出明确提示。系统提示词与提案回传消息均要求模型如实告知「已生成待确认提案，请确认」而非「文件已创建」。`AI_CODEBLOCK_FALLBACK=1` 另开启仅针对附件目标的单文件代码块落盘。
+7. 「找到并打开某文件」由 `open-file.js` 处理：`extractOpenQuery` 提取查询词，`findFilesForOpen` 复用 `listIndex` 在授权根目录内打分匹配（复用 `root.ignore`、跳过符号链接、上限 20）。`chat.js` 对非写意图请求做确定性直查兜底，模型也可调用 `open_file` 工具；结果经 SSE `open_file` 推送，`mode:'open'` 单命中由 `aiStore` 直接调用 `editorStore.openFile`，`mode:'choose'` 多命中插入 `file-picker` 消息，在 AI 输出区渲染可点击列表供选择后在编辑区打开。
 
 ## 5.4 终端会话与 cwd 持久化
 

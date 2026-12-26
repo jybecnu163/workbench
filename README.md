@@ -47,7 +47,7 @@ export OLLAMA_HOST=http://127.0.0.1:11434
 
 聊天窗口右上角可选择已拉取的模型，选择结果保存在浏览器本地。
 
-AI 可通过工具调用列目录、分段读取、创建/覆盖、局部修改（`patch_file`）、删除文件与执行受控命令（`run_command`）。工具仅作用于已勾选「AI 上下文」且非只读的工作目录；只读目录禁止写入、删除与执行命令，所有路径均经过安全校验。写操作（`write_file`/`patch_file`/`delete_file`）及大幅覆盖会生成待确认提案（含 LCS 行级 diff 分块），需在界面勾选分块并点击「应用所选」后才会落盘；落盘前会重新比对磁盘内容，防止覆盖人工改动。`run_command` 与 `@run` 同样需二次确认，仅允许命令白名单（node/npm/npx/git/python/pytest 及只读查询命令），拒绝 shell 元字符、危险命令与任意 `npm run` 脚本，以 `execFile` 参数数组在授权根目录内执行。若模型未调用写工具却只在回复里打印文件内容并声称「已创建/已写入」，后端会解析带路径标注的代码块、逐个生成待确认写入提案（或强制模型调用工具并提示澄清），确保文件只有经确认后才真正落盘。生成过程中可随时点击「停止生成」中止当前请求与工具循环。
+AI 可通过工具调用列目录、分段读取、创建/覆盖、局部修改（`patch_file`）、删除文件与执行受控命令（`run_command`）。工具仅作用于已勾选「AI 上下文」且非只读的工作目录；只读目录禁止写入、删除与执行命令，所有路径均经过安全校验。写操作（`write_file`/`patch_file`/`delete_file`）及大幅覆盖会生成待确认提案（含 LCS 行级 diff 分块），需在界面勾选分块并点击「应用所选」后才会落盘；落盘前会重新比对磁盘内容，防止覆盖人工改动。`run_command` 与 `@run` 同样需二次确认，仅允许命令白名单（node/npm/npx/git/python/pytest 及只读查询命令），拒绝 shell 元字符、危险命令与任意 `npm run` 脚本，以 `execFile` 参数数组在授权根目录内执行。若模型未调用写工具却只在回复里打印文件内容并声称「已创建/已写入」，后端会解析带路径标注的代码块、逐个生成待确认写入提案（或强制模型调用工具并提示澄清），确保文件只有经确认后才真正落盘。用户让 AI「找到并打开某个文件」时，后端基于授权根目录索引按文件名/路径片段匹配：单文件命中直接在编辑区打开，多文件命中在 AI 输出区显示可点击候选列表，点击后在编辑区打开。生成过程中可随时点击「停止生成」中止当前请求与工具循环。
 
 输入框支持 `/` 斜杠命令模板（`explain`/`fix`/`test`/`refactor`/`review`）与 `@` 上下文引用，↑↓ 选择、Enter/Tab 确认、Esc 关闭，选中后生成可单独移除的 chip。`@` 补全按需加载各根目录的扁平索引，可输入路径片段（含 `/`）逐段下钻，触达任意层级目录及其下的文件与目录，例如 `@src/comp/Button` 命中 `src/components/ui/Button.jsx`、`@src/components/` 浏览子目录：
 
@@ -100,7 +100,7 @@ AI 可通过工具调用列目录、分段读取、创建/覆盖、局部修改�
 npm run lint         # ESLint
 npm run format:check # Prettier 格式检查（npm run format 自动格式化）
 npm run typecheck    # // @ts-check 模块 JSDoc 类型检查
-npm test             # node --test 单元测试（122 个）
+npm test             # node --test 单元测试（176 个）
 ```
 
 GitHub Actions CI 在 push/PR 时依次执行 `lint`、`format:check`、`typecheck`、`test`、`build`。

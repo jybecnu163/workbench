@@ -52,6 +52,8 @@ export default function AIPanel() {
   const searchState = useSearchStore()
   const terminalSessions = useTerminalStore(s => s.sessions)
   const activeKey = useEditorStore(s => s.activeKey)
+  const openFile = useEditorStore(s => s.openFile)
+  const [pickedFile, setPickedFile] = useState('')
   const [input, setInput] = useState('')
   const [completion, setCompletion] = useState(null)
   const listRef = useRef(null)
@@ -274,14 +276,45 @@ export default function AIPanel() {
           <div className="chat-list-wrap">
             <div className="chat-list" ref={listRef} onScroll={handleListScroll}>
               {messages.length === 0 && <div className="empty-hint">向 AI 描述你的需求，或询问当前文件的代码</div>}
-              {messages.map((m, i) => (
-                <div key={i} className={'chat-msg ' + m.role}>
-                  <div className="msg-role">
-                    {m.role === 'user' ? '你' : m.role === 'tool' ? '工具' : m.role === 'thinking' ? '思考' : 'AI'}
+              {messages.map((m, i) =>
+                m.role === 'file-picker' ? (
+                  <div key={m.id || i} className="file-picker">
+                    <div className="msg-role">AI</div>
+                    <div className="file-picker-title">{m.title}</div>
+                    <div className="file-picker-list">
+                      {(m.files || []).map(f => {
+                        const key = f.rootId + ':' + f.path
+                        return (
+                          <button
+                            key={key}
+                            className={'file-picker-item' + (pickedFile === key ? ' picked' : '')}
+                            onClick={() => {
+                              setPickedFile(key)
+                              openFile(f.rootId, f.path).catch(() => {})
+                            }}
+                            title={f.rootName ? f.rootName + ' / ' + f.path : f.path}
+                          >
+                            <span className="file-picker-icon">📄</span>
+                            <span className="file-picker-name">{f.name}</span>
+                            <span className="file-picker-path">
+                              {f.rootName ? f.rootName + ' / ' : ''}
+                              {f.path}
+                            </span>
+                            {pickedFile === key && <span className="file-picker-check">✓</span>}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                  <div className="msg-content">{m.content || (streaming && m.role === 'assistant' ? '…' : '')}</div>
-                </div>
-              ))}
+                ) : (
+                  <div key={m.id || i} className={'chat-msg ' + m.role}>
+                    <div className="msg-role">
+                      {m.role === 'user' ? '你' : m.role === 'tool' ? '工具' : m.role === 'thinking' ? '思考' : 'AI'}
+                    </div>
+                    <div className="msg-content">{m.content || (streaming && m.role === 'assistant' ? '…' : '')}</div>
+                  </div>
+                )
+              )}
             </div>
             {showJumpBottom && (
               <button className="chat-jump-bottom" onClick={jumpToBottom} title="回到底部">

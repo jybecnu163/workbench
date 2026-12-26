@@ -1306,6 +1306,74 @@ body {
   padding: 4px 10px;
 }
 
+.file-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.file-picker-title {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.file-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+}
+
+.file-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 6px 8px;
+  color: var(--fg);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.file-picker-item:hover {
+  background: var(--selection);
+  border-color: var(--border-strong);
+}
+
+.file-picker-item.picked {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.file-picker-name {
+  color: var(--fg-strong);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.file-picker-path {
+  color: var(--fg-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-picker-check {
+  margin-left: auto;
+  color: var(--success);
+  font-weight: 700;
+}
+
 .ai-status {
   font-size: 11px;
   color: var(--accent);

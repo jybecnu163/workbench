@@ -20,6 +20,7 @@ import { actionLabel, executeTool, resolveTarget } from './tools.js'
 import { createProposal } from './proposals.js'
 import { validateCommand } from './run-command.js'
 import { claimsFileWritten, parsePathLabeledBlocks } from './write-fallback.js'
+import { extractOpenQuery, findFilesForOpen } from './open-file.js'
 import { logAiCall } from '../logger.js'
 
 /**
@@ -105,6 +106,33 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
             return
         }
 
+        const lastUserText = messages[messages.length - 1]?.content || ''
+
+        // 「找到并打开某文件」：确定性直查，单命中直接打开，多命中返回候选列表，避免小模型漏调工具
+        const openQuery = extractOpenQuery(lastUserText)
+        if (openQuery && roots.length && !ACTION_RE.test(lastUserText)) {
+            const matches = await findFilesForOpen(roots, openQuery)
+            if (matches.length) {
+                send('tool_call', {
+                    name: 'open_file',
+                    args: { query: openQuery },
+                    summary: '查找文件 ' + openQuery,
+                })
+                emitOpenFile(send, matches)
+                send('tool_result', {
+                    ok: true,
+                    summary:
+                        matches.length === 1
+                            ? '已在编辑区打开 ' + matches[0].path
+                            : '找到 ' + matches.length + ' 个匹配文件，请在下方列表中选择',
+                })
+                send('done', { model: chosen })
+                logAiCall({ model: chosen, durationMs: Date.now() - started, toolRounds: 0, ok: true })
+                res.end()
+                return
+            }
+        }
+
         const apiMessages = [...messages]
 
         // 把附件预览与引用目录摘要注入最后一轮用户消息，强化“操作目标”的指向
@@ -130,7 +158,6 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
         let hasRead = false
         let hasWrite = false
         let forcedWrite = false
-        const lastUserText = messages[messages.length - 1]?.content || ''
         const wantsWrite = ACTION_RE.test(lastUserText)
         const writableRoot = roots.find(r => !r.readOnly) || null
 
@@ -311,6 +338,9 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
                     summary: label,
                 })
                 const result = await executeTool(call.name, call.args, roots, context)
+                if (call.name === 'open_file' && result.ok) {
+                    emitOpenFile(send, result.matches, call.args.line)
+                }
                 if (result.pendingProposal) {
                     // 破坏性操作不直接落盘，把提案推给前端等待用户确认
                     send('proposal', proposalPayload(result.proposal))
@@ -325,10 +355,14 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
                         }),
                     })
                 } else {
-                    send('tool_result', {
-                        ok: result.ok,
-                        summary: result.ok ? label + ' 完成' : label + ' 失败：' + result.error,
-                    })
+                    let summary = result.ok ? label + ' 完成' : label + ' 失败：' + result.error
+                    if (call.name === 'open_file' && result.ok) {
+                        summary =
+                            result.matches.length === 1
+                                ? '已在编辑区打开 ' + result.matches[0].path
+                                : '找到 ' + result.matches.length + ' 个匹配文件，请在下方列表中选择'
+                    }
+                    send('tool_result', { ok: result.ok, summary })
                     conversation.push({ role: 'tool', content: JSON.stringify(result) })
                 }
                 if (call.name === 'read_file') hasRead = true
@@ -382,6 +416,31 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
         })
     }
     res.end()
+}
+
+/** 推送 open_file 事件：单文件直接打开，多文件返回候选列表 */
+function emitOpenFile(send, matches, line) {
+    if (!matches?.length) return
+    if (matches.length === 1) {
+        const m = matches[0]
+        const jump = Number(line)
+        send('open_file', {
+            mode: 'open',
+            rootId: m.rootId,
+            path: m.path,
+            ...(Number.isInteger(jump) && jump > 0 ? { line: jump } : {}),
+        })
+    } else {
+        send('open_file', {
+            mode: 'choose',
+            files: matches.map(m => ({
+                rootId: m.rootId,
+                rootName: m.rootName,
+                path: m.path,
+                name: m.name,
+            })),
+        })
+    }
 }
 
 /** 构造推送给前端的提案摘要（不含完整 args.content，减小体积） */
