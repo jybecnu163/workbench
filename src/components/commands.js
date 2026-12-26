@@ -7,6 +7,7 @@ export const SHORTCUTS = [
   { keys: 'Ctrl+Alt+B', desc: '切换右侧面板' },
   { keys: 'Ctrl+`', desc: '切换底部终端' },
   { keys: 'Ctrl+Shift+F', desc: '打开全局搜索' },
+  { keys: 'Ctrl+Shift+V', desc: '切换 HTML/Markdown 分屏预览' },
   { keys: 'Ctrl+S', desc: '保存当前文件' },
   { keys: 'Ctrl+P / Ctrl+Shift+P / F1', desc: '打开命令面板' },
   { keys: 'Ctrl+Shift+H', desc: '打开 AI 历史提问列表' },
@@ -59,6 +60,17 @@ export function buildCommands(actions) {
     { id: 'left.search', title: '打开全局搜索', category: '搜索', keys: 'Ctrl+Shift+F', run: actions.showSearch },
     { id: 'left.git', title: '打开 Git 面板', category: '版本控制', run: actions.showGit },
     { id: 'editor.save', title: '保存当前文件', category: '文件', keys: 'Ctrl+S', run: actions.save },
+    ...(actions.togglePreview
+      ? [
+          {
+            id: 'editor.preview',
+            title: '切换 HTML/Markdown 分屏预览',
+            category: '编辑器',
+            keys: 'Ctrl+Shift+V',
+            run: actions.togglePreview,
+          },
+        ]
+      : []),
     { id: 'terminal.new', title: '新建终端会话', category: '终端', run: actions.newTerminal },
     { id: 'terminal.split', title: '切换终端分屏', category: '终端', run: actions.splitTerminal },
     { id: 'help.shortcuts', title: '查看快捷键帮助', category: '帮助', keys: '?', run: actions.showHelp },

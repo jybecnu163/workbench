@@ -430,23 +430,24 @@
 
 状态：`tabs`、`activeKey`、`pendingJump`；模块级 `pendingSaves`、`inflightChecks`、`saveTimer`。
 
-| 方法                                                    | 类型          | 说明                                                                            |
-| ------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------- |
-| `loadEditor()` / `hydrateTabs()`                        | 内部 / Action | 从 localStorage 恢复标签并补齐 `diskContent`/`reloadVersion`，启动补检          |
-| `isImage(name)` / `detectLang(name)`                    | 内部          | 按扩展名判断图片 / 推断 CodeMirror 语言                                         |
-| `saveEditor()` / `serializeEditor()`                    | 内部 / 导出   | 防抖持久化标签（剔除 `conflict` 字段）                                          |
-| `openFile(rootId, relPath, line)`                       | Action        | 打开或激活标签，图片不请求文本内容，支持 `pendingJump` 行跳转                   |
-| `setActive(key)`                                        | Action        | 设置激活标签                                                                    |
-| `updateContent(key, content)`                           | Action        | 更新内容并标脏                                                                  |
-| `save(key, {force})`                                    | Action        | 保存文件；默认带 `expectedContent` 做并发校验，409 时记录冲突，`force` 强制覆盖 |
-| `markConflict(key, diskContent, deleted, source)`       | Action        | 标记标签存在外部修改冲突（区分 `ai`/`external` 来源）                           |
-| `reloadFromDisk(key, diskContent)`                      | Action        | 用磁盘内容重载标签并递增 `reloadVersion`                                        |
-| `handleExternalChange(rootId, relPath, source)`         | Action        | 处理 `file-change`：区分自身保存、自动重载与标记冲突                            |
-| `reconcileAllTabs()`                                    | Action        | 启动时/重连后对标签逐一做磁盘同步检查                                           |
-| `resolveConflict(key, choice)`                          | Action        | 解决冲突（`keep-local` 覆盖磁盘 / `use-disk` 放弃本地）                         |
-| `close(key)` / `closeTabs(keys)`                        | Action        | 关闭单个/批量标签并维护 `activeKey`（优先切到右侧最近标签）                     |
-| `closeByPath(rootId, relPath)`                          | Action        | 按路径关闭标签及其子路径标签（删除时调用）                                      |
-| `renameByPath(rootId, oldRelPath, newRelPath, newName)` | Action        | 重命名时同步已打开标签的 key/path/name                                          |
+| 方法                                                    | 类型          | 说明                                                                                  |
+| ------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------- |
+| `loadEditor()` / `hydrateTabs()`                        | 内部 / Action | 从 localStorage 恢复标签并补齐 `diskContent`/`reloadVersion`，启动补检                |
+| `isImage(name)` / `detectLang(name)`                    | 内部          | 按扩展名判断图片 / 推断 CodeMirror 语言                                               |
+| `saveEditor()` / `serializeEditor()`                    | 内部 / 导出   | 防抖持久化标签（剔除 `conflict` 字段）                                                |
+| `openFile(rootId, relPath, line)`                       | Action        | 打开或激活标签，图片不请求文本内容，支持 `pendingJump` 行跳转；可预览文件默认开启分屏 |
+| `togglePreview(key)` / `setPreview(key, open)`          | Action        | 维护 `previewKeys`（开启分屏预览的标签集合），关闭标签时同步清理                      |
+| `setActive(key)`                                        | Action        | 设置激活标签                                                                          |
+| `updateContent(key, content)`                           | Action        | 更新内容并标脏                                                                        |
+| `save(key, {force})`                                    | Action        | 保存文件；默认带 `expectedContent` 做并发校验，409 时记录冲突，`force` 强制覆盖       |
+| `markConflict(key, diskContent, deleted, source)`       | Action        | 标记标签存在外部修改冲突（区分 `ai`/`external` 来源）                                 |
+| `reloadFromDisk(key, diskContent)`                      | Action        | 用磁盘内容重载标签并递增 `reloadVersion`                                              |
+| `handleExternalChange(rootId, relPath, source)`         | Action        | 处理 `file-change`：区分自身保存、自动重载与标记冲突                                  |
+| `reconcileAllTabs()`                                    | Action        | 启动时/重连后对标签逐一做磁盘同步检查                                                 |
+| `resolveConflict(key, choice)`                          | Action        | 解决冲突（`keep-local` 覆盖磁盘 / `use-disk` 放弃本地）                               |
+| `close(key)` / `closeTabs(keys)`                        | Action        | 关闭单个/批量标签并维护 `activeKey`（优先切到右侧最近标签）                           |
+| `closeByPath(rootId, relPath)`                          | Action        | 按路径关闭标签及其子路径标签（删除时调用）                                            |
+| `renameByPath(rootId, oldRelPath, newRelPath, newName)` | Action        | 重命名时同步已打开标签的 key/path/name                                                |
 
 ### `src/store/toastStore.js` — 统一通知中心
 
@@ -516,14 +517,18 @@
 | `handleReplaceOne` / `handleReplaceAll` | 内部 | 单条/全部替换后重新搜索                                                                               |
 | `HighlightedLine({match})`              | 组件 | 渲染命中行并高亮 `<mark>` 片段                                                                        |
 
-### `EditorArea.jsx` — 编辑器、标签栏与格式化工具
+### `EditorArea.jsx` — 编辑器、标签栏、格式化与分屏容器
 
 | 方法/组件                             | 类型 | 说明                                                                                                                                         |
 | ------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EditorArea()`                        | 组件 | 标签栏（含右键菜单）、文本/图片编辑器切换、`ConflictDialog` 挂载                                                                             |
+| `EditorArea()`                        | 组件 | 标签栏（含右键菜单）、文本/图片编辑器切换、按 `previewKeys` 渲染左右分屏与 `PreviewPane`、`ConflictDialog` 挂载                              |
 | `runMenuAction(action)`               | 内部 | 执行「关闭/关闭所有/关闭其他/关闭左侧/关闭右侧」                                                                                             |
 | `ImageViewer({tab})`                  | 组件 | 图片二进制流预览，带版本号防缓存                                                                                                             |
-| `CodeEditor({tab, onChange, onSave})` | 组件 | CodeMirror 6 容器，处理 `Ctrl+S`、外部文档同步（`minimalChanges` 不标脏）、`pendingJump` 行跳转、格式化按钮与 `Shift+Alt+F` 快捷键、主题切换 |
+| `CodeEditor({tab, onChange, onSave})` | 组件 | CodeMirror 6 容器，处理 `Ctrl+S`、外部文档同步（`minimalChanges` 不标脏）、`pendingJump` 行跳转、格式化/预览工具栏与 `Shift+Alt+F`、主题切换 |
+
+### `PreviewPane.jsx` — HTML / Markdown 沙箱分屏预览
+
+`buildAssetBase(tab)` 内部生成带 token 的相对图片授权前缀；`PreviewPane({tab})` 对 `tab.content` 做 120ms 防抖后调用 `buildPreviewDoc`，以 `sandbox=""` 的 iframe `srcDoc` 实时渲染并随主题/内容更新。
 
 ### `ConflictDialog.jsx` — 保存冲突弹窗与差异视图
 
@@ -539,7 +544,7 @@
 
 ### `commands.js` / `CommandPalette.jsx` — 命令面板与快捷键帮助
 
-`SHORTCUTS` 集中列出实际快捷键（含 `Ctrl+Shift+H` 打开 AI 历史提问列表）；`matchCommand`/`filterCommands` 支持子串与子序列模糊匹配；`buildCommands(actions)` 汇总面板切换、目录树/搜索/Git 标签、保存、终端新建/分屏、主题切换、工作区切换、历史提问列表与「跳转提问：…」命令项（最多 50 条）；`CommandPalette` 支持 ↑↓/Enter/Esc 与快捷键帮助视图。
+`SHORTCUTS` 集中列出实际快捷键（含 `Ctrl+Shift+H` 打开 AI 历史提问列表、`Ctrl+Shift+V` 切换分屏预览）；`matchCommand`/`filterCommands` 支持子串与子序列模糊匹配；`buildCommands(actions)` 汇总面板切换、目录树/搜索/Git 标签、保存、终端新建/分屏、主题切换、工作区切换、历史提问列表与「跳转提问：…」命令项（最多 50 条）；`CommandPalette` 支持 ↑↓/Enter/Esc 与快捷键帮助视图。
 
 ### `AIPanel.jsx` — AI 对话面板
 
@@ -586,6 +591,7 @@
 | `terminalTail.js`    | `registerTailReader`、`readTerminalTail`、`getTerminalTail`、`sanitizeTerminalText`（脱敏 + 截断）、`listTailSessions`                                                                                                                                                                                                       |
 | `chatScroll.js`      | `shouldFollowBottom`（距底部 60px 内视为贴底）、`BOTTOM_THRESHOLD`；供 `AIPanel` 智能跟随流式输出                                                                                                                                                                                                                            |
 | `chatHistory.js`     | `messageAnchor`、`buildHistoryPrompts`（提取用户提问，最新在前）、`matchHistoryPrompt`/`filterHistoryPrompts`（子串优先模糊过滤）、`formatHistoryTime`、`MAX_HISTORY_ITEMS`                                                                                                                                                  |
+| `preview.js`         | `previewKind`、`escapeHtml`、`safeUrl`、`renderMarkdown`、`rewriteRelativeAssets`、`buildPreviewDoc`（HTML/Markdown 安全渲染与 iframe srcDoc 构建）                                                                                                                                                                          |
 
 `src/store/` 另新增 `searchStore.js`（最近搜索命中，限 30 条）、`terminalStore.js`（终端会话元信息）；`workspaceStore.js` 增 `mentionIndex` 与 `loadMentionIndex(rootId)`（按需加载扁平索引，切换工作区/`invalidateTree` 时失效）。
 
@@ -593,15 +599,15 @@
 
 ## 八、汇总统计
 
-| 分类           | 文件数 | 说明                                                                                                                                                                                 |
-| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js`                                        |
-| 构建配置       | 1      | `vite.config.js`                                                                                                                                                                     |
-| 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                                                        |
-| AI 模块        | 12     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、写提案兜底、查找并打开、聚合出口                                                                                     |
-| 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                                                                 |
-| 前端入口与工具 | 12     | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`、`slashCommands.js`、`mentions.js`、`terminalTail.js`、`chatScroll.js`、`chatHistory.js` |
-| 前端状态管理   | 7      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`、`searchStore`、`terminalStore`                                                                               |
-| 前端组件       | 17     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/输入补全/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`、`InputCompleter.jsx`）                         |
+| 分类           | 文件数 | 说明                                                                                                                                                                                               |
+| -------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js`                                                      |
+| 构建配置       | 1      | `vite.config.js`                                                                                                                                                                                   |
+| 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                                                                      |
+| AI 模块        | 12     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、写提案兜底、查找并打开、聚合出口                                                                                                   |
+| 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                                                                               |
+| 前端入口与工具 | 13     | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`、`preview.js`、`slashCommands.js`、`mentions.js`、`terminalTail.js`、`chatScroll.js`、`chatHistory.js` |
+| 前端状态管理   | 7      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`、`searchStore`、`terminalStore`                                                                                             |
+| 前端组件       | 18     | 左侧/搜索/Git/编辑/预览/冲突/提案/命令面板/输入补全/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`、`InputCompleter.jsx`）                                  |
 
-合计 78 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 12 + 路由 8 = `server/` 41 个；前端入口与工具 12 + 状态管理 7 + 组件 17 = `src/` 36 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 38 个测试文件、182 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
+合计 80 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 12 + 路由 8 = `server/` 41 个；前端入口与工具 13 + 状态管理 7 + 组件 18 = `src/` 38 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 39 个测试文件、189 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。

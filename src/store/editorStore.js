@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { apiGet, apiPut } from '../api.js'
 import { isLargeContent } from '../editor/large-file.js'
+import { previewKind } from '../editor/preview.js'
 
 function notify(message, type = 'info') {
   if (typeof window === 'undefined') return
@@ -76,6 +77,21 @@ export const useEditorStore = create((set, get) => ({
   tabs: initialEditor.tabs,
   activeKey: initialEditor.activeKey,
   pendingJump: null,
+  previewKeys: [], // 开启分屏预览的标签 key（会话级，不持久化）
+  togglePreview(key) {
+    set(s => ({
+      previewKeys: s.previewKeys.includes(key) ? s.previewKeys.filter(k => k !== key) : [...s.previewKeys, key],
+    }))
+  },
+  setPreview(key, open) {
+    set(s => ({
+      previewKeys: open
+        ? s.previewKeys.includes(key)
+          ? s.previewKeys
+          : [...s.previewKeys, key]
+        : s.previewKeys.filter(k => k !== key),
+    }))
+  },
   async openFile(rootId, relPath, line) {
     const key = rootId + ':' + relPath
     const existing = get().tabs.find(t => t.key === key)
@@ -107,10 +123,12 @@ export const useEditorStore = create((set, get) => ({
       largeFile,
       hydrated: true,
     }
+    const preview = !!previewKind(name) && !largeFile
     set(s => ({
       tabs: [...s.tabs, tab],
       activeKey: key,
       pendingJump: line ? { key, line, ts: Date.now() } : null,
+      previewKeys: preview && !s.previewKeys.includes(key) ? [...s.previewKeys, key] : s.previewKeys,
     }))
     if (largeFile) notify('大文件（' + name + '）已以只读精简模式打开')
   },
@@ -348,7 +366,7 @@ export const useEditorStore = create((set, get) => ({
         const right = s.tabs.slice(idx + 1).find(t => !closing.has(t.key))
         activeKey = (right || tabs[tabs.length - 1])?.key || null
       }
-      return { tabs, activeKey }
+      return { tabs, activeKey, previewKeys: s.previewKeys.filter(k => !closing.has(k)) }
     })
   },
   /** 按路径关闭已打开的标签（文件/目录被删除时调用） */
@@ -360,7 +378,7 @@ export const useEditorStore = create((set, get) => ({
       if (activeKey === key || activeKey.startsWith(key + '/')) {
         activeKey = tabs[tabs.length - 1]?.key || null
       }
-      return { tabs, activeKey }
+      return { tabs, activeKey, previewKeys: s.previewKeys.filter(k => k !== key && !k.startsWith(key + '/')) }
     })
   },
   /** 同步已打开标签的路径（文件/目录被重命名时调用） */

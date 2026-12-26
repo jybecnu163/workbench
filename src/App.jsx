@@ -12,6 +12,7 @@ import { useEditorStore } from './store/editorStore'
 import { useThemeStore } from './store/themeStore'
 import { useAIStore } from './store/aiStore'
 import { buildHistoryPrompts } from './components/chatHistory'
+import { previewKind } from './editor/preview.js'
 import { subscribeEvents } from './api'
 
 // App component that manages the layout and functionality of the workbench
@@ -97,6 +98,12 @@ export default function App() {
         e.preventDefault()
         setPalette({ open: true, mode: 'commands' })
       }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
+        e.preventDefault()
+        const { activeKey, tabs, togglePreview } = useEditorStore.getState()
+        const tab = tabs.find(t => t.key === activeKey)
+        if (tab && previewKind(tab.name || tab.path)) togglePreview(activeKey)
+      }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
         e.preventDefault()
         useAIStore.getState().setPanelTab('history')
@@ -155,6 +162,11 @@ export default function App() {
         save: () => {
           const { activeKey, save } = useEditorStore.getState()
           if (activeKey) save(activeKey).catch(() => {})
+        },
+        togglePreview: () => {
+          const { activeKey, tabs, togglePreview } = useEditorStore.getState()
+          const tab = tabs.find(t => t.key === activeKey)
+          if (tab && previewKind(tab.name || tab.path)) togglePreview(activeKey)
         },
         newTerminal: () => emitTerminalCommand('new'),
         splitTerminal: () => emitTerminalCommand('split'),

@@ -11,7 +11,7 @@
 │  │ ┌───────── 水平 PanelGroup（三栏可拖拽/折叠） ───────────────────────────────────┐ │              │
 │  │ │ LeftPanel          │ EditorArea                 │ AIPanel                      │ │              │
 │  │ │ ├ 项目 FileTree    │ ├ TabBar（右键关闭菜单）    │ ├ AI 对话 / 工作目录切换      │ │              │
-│  │ │ ├ 搜索 SearchPanel │ ├ 格式化工具栏              │ ├ 模型选择器 + 附件 + 流式消息 │ │              │
+│  │ │ ├ 搜索 SearchPanel │ ├ 格式化/预览工具栏          │ ├ 模型选择器 + 附件 + 流式消息 │ │              │
 │  │ │ └ Git GitPanel     │ ├ CodeMirror 6 / 图片预览   │ ├ ProposalDialog（分块确认）  │ │              │
 │  │ │                    │ └ ConflictDialog            │ └ WorkspaceRootsPanel         │ │              │
 │  │ └────────────────────┴────────────────────────────┴───────────────────────────────┘ │              │
@@ -131,6 +131,7 @@ src/
 ├─ editor/format.js             按语言动态加载 Prettier 插件格式化内容
 ├─ editor/diff.js               minimalChanges（公共前缀/后缀最小替换）
 ├─ editor/large-file.js         大文件阈值与目录分页工具
+├─ editor/preview.js            预览类型识别、Markdown 渲染、安全 URL 与 iframe 文档构建
 ├─ store/
 │  ├─ workspaceStore.js         roots、workspaces、treeCache、treeVersion、工作区切换
 │  ├─ editorStore.js            tabs、activeKey、保存冲突检测、批量关闭、hydrateTabs
@@ -143,7 +144,8 @@ src/
    ├─ git-status-map.js         buildDirStatus 目录状态预聚合
    ├─ SearchPanel.jsx           跨文件搜索与替换面板（AbortController 取消旧请求）
    ├─ GitPanel.jsx              Git 变更列表、diff、暂存/丢弃/提交
-   ├─ EditorArea.jsx            标签栏、格式化工具栏、CodeEditor / ImageViewer、ConflictDialog
+   ├─ EditorArea.jsx            标签栏、格式化/预览工具栏、CodeEditor / ImageViewer、分屏容器、ConflictDialog
+   ├─ PreviewPane.jsx           HTML/Markdown 沙箱 iframe 实时预览
    ├─ ConflictDialog.jsx        保存冲突弹窗与行级 LCS 差异视图
    ├─ ProposalDialog.jsx        AI 写盘提案逐块确认
    ├─ commands.js               SHORTCUTS 清单、命令注册表/模糊匹配、历史提问跳转项
@@ -160,7 +162,7 @@ src/
 ## 3.2 状态管理要点
 
 - `workspaceStore`：`workspaces` 与 `activeWorkspaceId` 维护多工作区；`treeCache` 以 `rootId:relPath` 为键，`invalidateTree(rootId, relPath)` 清除该目录及子目录缓存并递增 `treeVersion`，驱动懒加载组件重新拉取；切换/新建/删除工作区后清空树缓存。
-- `editorStore`：每个标签维护 `content`（编辑器当前内容）、`diskContent`（最近已知的磁盘基线）、`dirty`、`reloadVersion`（外部重载信号）、`conflict`（外部修改冲突）；模块级 `pendingSaves` 区分自身写盘与外部修改，`inflightChecks` 串行化同一文件的磁盘校验；`hydrateTabs` 从 localStorage 恢复标签，`reconcileAllTabs` 启动时逐一做磁盘同步检查。
+- `editorStore`：每个标签维护 `content`（编辑器当前内容）、`diskContent`（最近已知的磁盘基线）、`dirty`、`reloadVersion`（外部重载信号）、`conflict`（外部修改冲突）；`previewKeys` 记录开启分屏预览的标签（`togglePreview`/`setPreview`，打开可预览文件默认开启、大文件除外，关闭标签时清理）；模块级 `pendingSaves` 区分自身写盘与外部修改，`inflightChecks` 串行化同一文件的磁盘校验；`hydrateTabs` 从 localStorage 恢复标签，`reconcileAllTabs` 启动时逐一做磁盘同步检查。
 - `aiStore`：通过 `streamChat` 消费 SSE 事件，追加助手回答与工具执行消息；`onOpenFile` 收到单文件 `open` 事件直接调用 `editorStore.openFile`，多文件 `choose` 事件插入 `file-picker` 消息渲染可点击列表；`proposals` 管理待确认写盘提案；`focusMessageId`/`focusSeq` 与 `jumpToMessage(id)` 驱动历史提问快捷跳转（切回对话并递增序号，重复点击同一条也生效）；`stop()` 以 `AbortController` 中止当前生成与工具循环；发送消息时携带 `roots`、`activeFile`、`attachedFiles` 上下文。
 - `themeStore`：`getInitialTheme()` 读取 `workbench.theme`（默认 `dark`），`setTheme()`/`toggle()` 同步 `document.documentElement.dataset.theme` 并派发 `workbench:theme-change`，CodeMirror 与 xterm 据此切换配色。
 - `toastStore`：统一通知中心，`notify()` 派发 `workbench:notify`，`initToastBridge()` 在 `main.jsx` 桥接到 store，最多保留 5 条、4 秒自动消失。
@@ -342,6 +344,12 @@ event: error          data: {"message":"..."}
 2. 切换/新建/删除工作区时 `syncWatchers(before, after)` 对比根目录集合，停止已移除目录的监听、启动新增目录的监听（含 `.git` 元数据监听），并广播 `workspace-switched`。
 3. 前端 `WorkspaceRootsPanel` 提供工作区选择器与新建/重命名/删除；`App.jsx` 收到 `workspace-switched` 后重新加载工作区并 `reconcileAllTabs()` 同步标签，`workspaceStore` 清空树缓存。
 
+## 5.6 HTML / Markdown 分屏预览
+
+1. `editor/preview.js` 的 `previewKind` 识别 `html`/`htm`/`md`/`markdown`；`editorStore.openFile` 打开这类文件（非大文件）时默认将其 key 加入 `previewKeys`，`Ctrl+Shift+V`、工具栏按钮或命令面板均可切换。
+2. `PreviewPane` 对 `tab.content` 做 120ms 防抖后调用 `buildPreviewDoc` 生成 `srcDoc`，并随主题与内容变化实时更新；Markdown 先转义再解析标题/强调/代码/列表/引用/表格/链接，`safeUrl` 拦截 `javascript:` 等危险协议，原始 HTML 不解析。
+3. 相对图片 `src` 改写为 `/api/fs/image?rootId=...&token=...&path=...`（带本机 token 供沙箱 iframe 加载授权资源）；iframe 使用 `sandbox=""`，禁用脚本、表单与同源访问，HTML 中的 `<script>` 也预先剔除。
+
 # 6. 安全边界
 
 - 后端仅绑定 `127.0.0.1:PORT`，不暴露局域网；`server/auth.js` 的三层防护：Host 白名单（`127.0.0.1`/`localhost`/`[::1]` + PORT，阻断 DNS rebinding）、Origin/CORS 收紧（仅本机开发/生产页面）、随机 token（由 `/api/health` 在本机白名单内下发，前端 `bootstrapAuth` 握手后注入所有 REST/SSE/WS 请求）。
@@ -353,19 +361,20 @@ event: error          data: {"message":"..."}
 
 # 7. 设计要点总结
 
-| 需求                    | 实现落点                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 多工作目录与工作区      | `workspace.js` 多根/多工作区模型 + `WorkspaceRootsPanel` + `FileTree` 分组 + `syncWatchers`                         |
-| 文件树增删改与 Git 状态 | `FileTree.jsx` 工具栏/右键菜单 + `git-service.js` + `git-actions.js` + `GitPanel.jsx` + `watcher.watchGitMeta`      |
-| 跨文件搜索替换          | `search-service.js`（fast-glob + 流式读取、上限/中止）+ `SearchPanel.jsx`（AbortController）                        |
-| 多标签编辑与右键关闭    | `EditorArea.jsx` + `editorStore.closeTabs`；`editor/diff.js` 最小变更重载                                           |
-| 代码格式化              | `src/editor/format.js`（动态加载 Prettier 插件）+ `EditorArea.jsx` 工具栏/`Shift+Alt+F`；`server/format-service.js` |
-| 外部变更与保存冲突      | `watcher.js` + `events.js` + `editorStore` 冲突检测 + `ConflictDialog.jsx` + `atomic-write.js`                      |
-| 图片预览                | `/api/fs/image` 二进制流 + 前端图片 tab                                                                             |
-| AI 流式对话与提案       | `ai/` 模块 + Ollama + `aiStore` + `ProposalDialog.jsx` + `write-source.js`                                          |
-| 本地多会话/分屏终端     | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx` + `TerminalSession.jsx` + `terminalSessions.js`       |
-| 命令面板与主题切换      | `commands.js` + `CommandPalette.jsx` + `themeStore.js` + `styles.css` CSS 变量                                      |
-| 统一通知与结构化日志    | `toastStore.js` + `ToastContainer.jsx` 消费 `workbench:notify`；`api.js` 统一错误出口；`server/logger.js`           |
-| 路径安全、只读与鉴权    | `path-guard.js` + `auth.js` + 各服务与路由的统一校验                                                                |
-| 大文件与目录性能        | `editor/large-file.js`（>1MB 只读精简模式、目录 200 条分页）+ `components/git-status-map.js`（Git 状态预聚合）      |
-| 单实例与优雅关闭        | `config-dir.js` + `single-instance.js` + `shutdown.js`                                                              |
+| 需求                     | 实现落点                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| 多工作目录与工作区       | `workspace.js` 多根/多工作区模型 + `WorkspaceRootsPanel` + `FileTree` 分组 + `syncWatchers`                           |
+| 文件树增删改与 Git 状态  | `FileTree.jsx` 工具栏/右键菜单 + `git-service.js` + `git-actions.js` + `GitPanel.jsx` + `watcher.watchGitMeta`        |
+| 跨文件搜索替换           | `search-service.js`（fast-glob + 流式读取、上限/中止）+ `SearchPanel.jsx`（AbortController）                          |
+| 多标签编辑与右键关闭     | `EditorArea.jsx` + `editorStore.closeTabs`；`editor/diff.js` 最小变更重载                                             |
+| 代码格式化               | `src/editor/format.js`（动态加载 Prettier 插件）+ `EditorArea.jsx` 工具栏/`Shift+Alt+F`；`server/format-service.js`   |
+| 外部变更与保存冲突       | `watcher.js` + `events.js` + `editorStore` 冲突检测 + `ConflictDialog.jsx` + `atomic-write.js`                        |
+| 图片预览                 | `/api/fs/image` 二进制流 + 前端图片 tab                                                                               |
+| HTML / Markdown 分屏预览 | `editor/preview.js`（类型识别、转义渲染、安全 URL、srcDoc）+ `PreviewPane.jsx`（`sandbox=""` iframe）+ `Ctrl+Shift+V` |
+| AI 流式对话与提案        | `ai/` 模块 + Ollama + `aiStore` + `ProposalDialog.jsx` + `write-source.js`                                            |
+| 本地多会话/分屏终端      | `pty-service.js` + `routes/terminal.js` + `TerminalPanel.jsx` + `TerminalSession.jsx` + `terminalSessions.js`         |
+| 命令面板与主题切换       | `commands.js` + `CommandPalette.jsx` + `themeStore.js` + `styles.css` CSS 变量                                        |
+| 统一通知与结构化日志     | `toastStore.js` + `ToastContainer.jsx` 消费 `workbench:notify`；`api.js` 统一错误出口；`server/logger.js`             |
+| 路径安全、只读与鉴权     | `path-guard.js` + `auth.js` + 各服务与路由的统一校验                                                                  |
+| 大文件与目录性能         | `editor/large-file.js`（>1MB 只读精简模式、目录 200 条分页）+ `components/git-status-map.js`（Git 状态预聚合）        |
+| 单实例与优雅关闭         | `config-dir.js` + `single-instance.js` + `shutdown.js`                                                                |

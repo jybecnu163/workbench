@@ -6,7 +6,9 @@ import { useThemeStore } from '../store/themeStore'
 import { createEditor } from '../editor/setup'
 import { minimalChanges } from '../editor/diff.js'
 import ConflictDialog from './ConflictDialog'
+import PreviewPane from './PreviewPane'
 import { formatContent } from '../editor/format.js'
+import { previewKind } from '../editor/preview.js'
 
 export default function EditorArea() {
   const tabs = useEditorStore(s => s.tabs)
@@ -16,7 +18,11 @@ export default function EditorArea() {
   const closeTabs = useEditorStore(s => s.closeTabs)
   const save = useEditorStore(s => s.save)
   const updateContent = useEditorStore(s => s.updateContent)
+  const previewKeys = useEditorStore(s => s.previewKeys)
+  const togglePreview = useEditorStore(s => s.togglePreview)
   const activeTab = tabs.find(t => t.key === activeKey)
+  const previewable = activeTab ? previewKind(activeTab.name || activeTab.path) : null
+  const previewOpen = !!(activeTab && previewable && previewKeys.includes(activeTab.key))
   const [menu, setMenu] = useState(null)
 
   useEffect(() => {
@@ -102,15 +108,23 @@ export default function EditorArea() {
         activeTab.isImage ? (
           <ImageViewer tab={activeTab} />
         ) : (
-          <CodeEditor
-            key={activeTab.key}
-            tab={activeTab}
-            onChange={c => updateContent(activeTab.key, c)}
-            onSave={() => {
-              if (activeTab.largeFile && !activeTab.dirty) return
-              save(activeTab.key).catch(e => console.warn('[EditorArea] 保存失败：', e))
-            }}
-          />
+          <div className={'editor-split' + (previewOpen ? ' with-preview' : '')}>
+            <div className="editor-split-editor">
+              <CodeEditor
+                key={activeTab.key}
+                tab={activeTab}
+                previewable={previewable}
+                previewOpen={previewOpen}
+                onTogglePreview={() => togglePreview(activeTab.key)}
+                onChange={c => updateContent(activeTab.key, c)}
+                onSave={() => {
+                  if (activeTab.largeFile && !activeTab.dirty) return
+                  save(activeTab.key).catch(e => console.warn('[EditorArea] 保存失败：', e))
+                }}
+              />
+            </div>
+            {previewOpen && <PreviewPane tab={activeTab} />}
+          </div>
         )
       ) : (
         <div className="editor-empty">
@@ -162,7 +176,7 @@ function ImageViewer({ tab }) {
   )
 }
 
-function CodeEditor({ tab, onChange, onSave }) {
+function CodeEditor({ tab, onChange, onSave, previewable, previewOpen, onTogglePreview }) {
   const containerRef = useRef(null)
   const viewRef = useRef(null)
   const onChangeRef = useRef(onChange)
@@ -313,6 +327,15 @@ function CodeEditor({ tab, onChange, onSave }) {
           {formatting ? '格式化中…' : '格式化'}
         </button>
         <span className="editor-toolbar-hint">Shift+Alt+F</span>
+        {previewable && (
+          <button
+            className={previewOpen ? 'active' : ''}
+            onClick={onTogglePreview}
+            title="切换分屏预览（Ctrl+Shift+V）"
+          >
+            {previewOpen ? '关闭预览' : '分屏预览'}
+          </button>
+        )}
         {formatError && <span className="format-error">{formatError}</span>}
       </div>
       <div ref={containerRef} className="code-editor" />
