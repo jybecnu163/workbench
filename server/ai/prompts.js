@@ -31,6 +31,9 @@ export function buildSystemPrompt(context, roots) {
         'You are a coding assistant with local file tools. ' +
         'When the user asks about files or code, use the provided tools to inspect or modify files instead of guessing. ' +
         'If files are attached, they are the target of the user request: you MUST call read_file/write_file/delete_file to operate on them. ' +
+        'CRITICAL: When the user asks to create, add, write, or generate files (including "create a file in each directory"), you MUST call write_file for EVERY file. ' +
+        'NEVER just print file contents in your reply or claim that a file has been created/written/saved — printing a code block does NOT create a file on disk. ' +
+        'Write operations produce a confirmation proposal for the user; after calling write_file, tell the user a proposal was generated and awaits confirmation, NOT that the file is already created. ' +
         'Never reply with a generic example or ask the user to provide the file when an attached file is present. ' +
         'For large files, use read_file with offset/limit to read in chunks and use patch_file for local edits instead of sending the whole file. ' +
         'When modifying small files, write the complete updated file content with write_file. ' +

@@ -19,6 +19,7 @@ import { extractCodeBlock, parseArgs } from './parsers.js'
 import { actionLabel, executeTool, resolveTarget } from './tools.js'
 import { createProposal } from './proposals.js'
 import { validateCommand } from './run-command.js'
+import { claimsFileWritten, parsePathLabeledBlocks } from './write-fallback.js'
 import { logAiCall } from '../logger.js'
 
 /**
@@ -129,6 +130,30 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
         let hasRead = false
         let hasWrite = false
         let forcedWrite = false
+        const lastUserText = messages[messages.length - 1]?.content || ''
+        const wantsWrite = ACTION_RE.test(lastUserText)
+        const writableRoot = roots.find(r => !r.readOnly) || null
+
+        /** 为模型文本中的「路径标注 + 代码块」生成 write_file 提案，返回生成数量 */
+        const emitProposalsFromBlocks = async blocks => {
+            if (!writableRoot) return 0
+            let count = 0
+            for (const { path, content } of blocks.slice(0, 20)) {
+                if (isAborted?.()) break
+                const args = { rootId: writableRoot.id, path, content }
+                send('tool_call', {
+                    name: 'write_file',
+                    args,
+                    summary: '写入文件 ' + path,
+                })
+                const result = await executeTool('write_file', args, roots, context)
+                if (result?.pendingProposal) {
+                    send('proposal', proposalPayload(result.proposal))
+                    count++
+                }
+            }
+            return count
+        }
 
         // 工具调用可能多轮：模型调用 -> 执行 -> 结果回传 -> 模型继续
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
@@ -140,14 +165,45 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
             toolRounds = round + 1
 
             if (!toolCalls.length) {
-                // 兜底一：模型只输出了完整代码块，需显式开启开关且仅对附件目标生效
+                // 兜底一：模型没有调用工具，却输出了「路径标注 + 代码块」——解析为 write_file 提案，
+                // 不依赖附件文件，覆盖「在每个目录下创建文件」这类新建场景
+                const labeled = wantsWrite ? parsePathLabeledBlocks(content) : []
+                let fallbackProposals = 0
+                if (labeled.length && writableRoot) {
+                    fallbackProposals = await emitProposalsFromBlocks(labeled)
+                    if (fallbackProposals > 0) {
+                        hasWrite = true
+                        send('tool_result', {
+                            ok: true,
+                            summary:
+                                '已从回复中的代码块生成 ' +
+                                fallbackProposals +
+                                ' 个写入提案，请在上方确认后文件才会真正写入磁盘',
+                        })
+                        conversation.push({ role: 'assistant', content })
+                        conversation.push({
+                            role: 'tool',
+                            content: JSON.stringify({
+                                ok: false,
+                                pendingProposal: true,
+                                message: '已生成待确认写入提案，文件尚未写入磁盘，不要声称文件已创建',
+                            }),
+                        })
+                        send('done', { model: chosen })
+                        logAiCall({
+                            model: chosen,
+                            durationMs: Date.now() - started,
+                            toolRounds,
+                            ok: true,
+                        })
+                        res.end()
+                        return
+                    }
+                }
+
+                // 兜底二：模型只输出了完整代码块，需显式开启开关且仅对附件目标生效
                 const code = extractCodeBlock(content)
-                if (
-                    AI_CODEBLOCK_FALLBACK &&
-                    context?.attachedFiles?.length &&
-                    ACTION_RE.test(messages[messages.length - 1]?.content || '') &&
-                    code.length > 200
-                ) {
+                if (AI_CODEBLOCK_FALLBACK && context?.attachedFiles?.length && wantsWrite && code.length > 200) {
                     const file = context.attachedFiles[0]
                     const root = roots.find(r => r.id === file.rootId)
                     if (root) {
@@ -184,19 +240,25 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
                     }
                 }
 
-                // 兜底二：强制再试一轮，明确要求调用工具而不是解释
-                if (
-                    !forcedWrite &&
-                    context?.attachedFiles?.length &&
-                    ACTION_RE.test(messages[messages.length - 1]?.content || '')
-                ) {
+                // 兜底三：强制再试一轮，明确要求调用工具而不是打印内容（不依赖附件）
+                if (!forcedWrite && wantsWrite && roots.length > 0) {
                     forcedWrite = true
                     conversation.push({
                         role: 'system',
                         content:
-                            '用户要求修改附件文件。你必须立即调用 write_file 或 patch_file 工具实际修改文件；大文件请用 patch_file 做局部替换。不要只输出解释或示例代码。',
+                            '用户要求创建或修改文件。你必须立即调用 write_file（新建/覆盖）或 patch_file（局部修改）工具实际写入文件，并为每个目标文件单独调用一次。' +
+                            '不要在回复中打印文件内容并声称「已创建/已写入/已保存」——打印代码块不会创建磁盘文件。' +
+                            '写操作会生成待确认提案，调用工具后应告知用户「已生成待确认提案，请确认」，而不是「文件已创建」。',
                     })
                     continue
+                }
+
+                // 兜底四：声称已创建但全程未实际落盘时，给出明确提示避免误导
+                if (wantsWrite && roots.length > 0 && claimsFileWritten(content) && !hasWrite) {
+                    send('tool_result', {
+                        ok: false,
+                        summary: '检测到回复声称文件已创建，但未实际调用写工具；文件尚未写入磁盘，请确认授权目录或重试',
+                    })
                 }
 
                 send('done', { model: chosen })
@@ -257,7 +319,9 @@ export async function chatStream({ messages, context, model }, res, isAborted) {
                         content: JSON.stringify({
                             ok: false,
                             pendingProposal: true,
-                            message: '该操作需要用户确认，已生成待确认提案',
+                            message:
+                                '该操作需要用户确认，已生成待确认提案，文件尚未写入磁盘；' +
+                                '必须告知用户「已生成待确认提案，请确认」，绝不能声称文件已创建或已写入',
                         }),
                     })
                 } else {
