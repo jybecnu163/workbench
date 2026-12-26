@@ -134,7 +134,7 @@ src/
 ├─ store/
 │  ├─ workspaceStore.js         roots、workspaces、treeCache、treeVersion、工作区切换
 │  ├─ editorStore.js            tabs、activeKey、保存冲突检测、批量关闭、hydrateTabs
-│  ├─ aiStore.js                消息、流式状态、模型列表、提案、附件文件
+│  ├─ aiStore.js                消息（含 id/ts）、流式状态、模型列表、提案、附件文件、历史跳转锚点
 │  ├─ themeStore.js             主题偏好持久化与 data-theme 同步
 │  └─ toastStore.js             统一通知中心（notify / initToastBridge）
 └─ components/
@@ -146,9 +146,10 @@ src/
    ├─ EditorArea.jsx            标签栏、格式化工具栏、CodeEditor / ImageViewer、ConflictDialog
    ├─ ConflictDialog.jsx        保存冲突弹窗与行级 LCS 差异视图
    ├─ ProposalDialog.jsx        AI 写盘提案逐块确认
-   ├─ commands.js               SHORTCUTS 清单与命令注册表/模糊匹配
+   ├─ commands.js               SHORTCUTS 清单、命令注册表/模糊匹配、历史提问跳转项
    ├─ CommandPalette.jsx        命令面板与快捷键帮助视图
-   ├─ AIPanel.jsx               AI 对话 / 工作目录标签、模型选择器、附件区
+   ├─ AIPanel.jsx               AI 对话 / 历史提问 / 工作目录标签、模型选择器、附件区
+   ├─ chatHistory.js            历史提问提取、模糊过滤、时间与跳转锚点
    ├─ WorkspaceRootsPanel.jsx   工作区选择器与工作目录增删/只读/AI 开关
    ├─ TerminalPanel.jsx         多会话标签、左右分屏与折叠控制
    ├─ TerminalSession.jsx       单个 xterm 会话（主题同步、OSC 7 cwd 解析）
@@ -160,7 +161,7 @@ src/
 
 - `workspaceStore`：`workspaces` 与 `activeWorkspaceId` 维护多工作区；`treeCache` 以 `rootId:relPath` 为键，`invalidateTree(rootId, relPath)` 清除该目录及子目录缓存并递增 `treeVersion`，驱动懒加载组件重新拉取；切换/新建/删除工作区后清空树缓存。
 - `editorStore`：每个标签维护 `content`（编辑器当前内容）、`diskContent`（最近已知的磁盘基线）、`dirty`、`reloadVersion`（外部重载信号）、`conflict`（外部修改冲突）；模块级 `pendingSaves` 区分自身写盘与外部修改，`inflightChecks` 串行化同一文件的磁盘校验；`hydrateTabs` 从 localStorage 恢复标签，`reconcileAllTabs` 启动时逐一做磁盘同步检查。
-- `aiStore`：通过 `streamChat` 消费 SSE 事件，追加助手回答与工具执行消息；`onOpenFile` 收到单文件 `open` 事件直接调用 `editorStore.openFile`，多文件 `choose` 事件插入 `file-picker` 消息渲染可点击列表；`proposals` 管理待确认写盘提案；`stop()` 以 `AbortController` 中止当前生成与工具循环；发送消息时携带 `roots`、`activeFile`、`attachedFiles` 上下文。
+- `aiStore`：通过 `streamChat` 消费 SSE 事件，追加助手回答与工具执行消息；`onOpenFile` 收到单文件 `open` 事件直接调用 `editorStore.openFile`，多文件 `choose` 事件插入 `file-picker` 消息渲染可点击列表；`proposals` 管理待确认写盘提案；`focusMessageId`/`focusSeq` 与 `jumpToMessage(id)` 驱动历史提问快捷跳转（切回对话并递增序号，重复点击同一条也生效）；`stop()` 以 `AbortController` 中止当前生成与工具循环；发送消息时携带 `roots`、`activeFile`、`attachedFiles` 上下文。
 - `themeStore`：`getInitialTheme()` 读取 `workbench.theme`（默认 `dark`），`setTheme()`/`toggle()` 同步 `document.documentElement.dataset.theme` 并派发 `workbench:theme-change`，CodeMirror 与 xterm 据此切换配色。
 - `toastStore`：统一通知中心，`notify()` 派发 `workbench:notify`，`initToastBridge()` 在 `main.jsx` 桥接到 store，最多保留 5 条、4 秒自动消失。
 
@@ -324,7 +325,8 @@ event: error          data: {"message":"..."}
    - `run_command` 与 `@run <命令>` 走 `run-command.js`：`parseCommand` 拒绝 shell 元字符、`validateCommand` 校验白名单与危险命令（含 npm/npx 子命令与脚本白名单）、`runCommand` 以 `execFile` 参数数组在授权非只读根目录执行并截断输出（8000 字符 / 10 秒超时），且必须先经提案确认，取消则不执行。
 5. 写操作先生成带 LCS 分块 diff 的提案（`createProposal`，TTL 10 分钟）而非直接落盘；`ProposalDialog` 支持逐块勾选，`approveProposal` 写盘前重新比对磁盘内容防止覆盖人工改动，仅应用选中 hunks。写盘后 `markAiWrite` 登记来源，让 watcher 标记该次 `file-change` 为 `source:'ai'`。
 6. 若模型未调用写工具却只打印内容并声称「已创建/已写入」，`chat.js` 由 `write-fallback.js` 的 `parsePathLabeledBlocks` 解析「路径标注 + 代码块」配对（不依赖附件），逐个生成 `write_file` 待确认提案并推送澄清消息；无路径标注时强制再试一轮要求调用 `write_file`；检测到虚假完成声明但全程未落盘时给出明确提示。系统提示词与提案回传消息均要求模型如实告知「已生成待确认提案，请确认」而非「文件已创建」。`AI_CODEBLOCK_FALLBACK=1` 另开启仅针对附件目标的单文件代码块落盘。
-7. 「找到并打开某文件」由 `open-file.js` 处理：`extractOpenQuery` 提取查询词，`findFilesForOpen` 复用 `listIndex` 在授权根目录内打分匹配（复用 `root.ignore`、跳过符号链接、上限 20）。`chat.js` 对非写意图请求做确定性直查兜底，模型也可调用 `open_file` 工具；结果经 SSE `open_file` 推送，`mode:'open'` 单命中由 `aiStore` 直接调用 `editorStore.openFile`，`mode:'choose'` 多命中插入 `file-picker` 消息，在 AI 输出区渲染可点击列表供选择后在编辑区打开。
+7. 历史提问列表由 `chatHistory.js` 的 `buildHistoryPrompts`/`filterHistoryPrompts` 从 `messages` 提取 `role:'user'` 提问（最新在前、带稳定 `id`/时间戳/预览，支持子串优先的模糊过滤）；`aiStore` 为每条用户消息赋 `id`/`ts`，恢复旧历史时补齐锚点。`AIPanel` 的「历史提问」标签支持 ↑↓/Enter/Esc 与「填入输入框」复用，点击条目调用 `jumpToMessage` 切回对话、滚动定位到 `data-msg-id` 并短暂高亮，跳转时暂停 `chatScroll` 智能跟随以免被拉回底部；`commands.js` 另生成「跳转提问」命令项，`App.jsx` 绑定 `Ctrl+Shift+H` 并展开右侧面板。
+8. 「找到并打开某文件」由 `open-file.js` 处理：`extractOpenQuery` 提取查询词，`findFilesForOpen` 复用 `listIndex` 在授权根目录内打分匹配（复用 `root.ignore`、跳过符号链接、上限 20）。`chat.js` 对非写意图请求做确定性直查兜底，模型也可调用 `open_file` 工具；结果经 SSE `open_file` 推送，`mode:'open'` 单命中由 `aiStore` 直接调用 `editorStore.openFile`，`mode:'choose'` 多命中插入 `file-picker` 消息，在 AI 输出区渲染可点击列表供选择后在编辑区打开。
 
 ## 5.4 终端会话与 cwd 持久化
 

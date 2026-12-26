@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useMemo } from 'react'
 import { useAIStore } from '../store/aiStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import { useEditorStore } from '../store/editorStore'
@@ -11,6 +11,7 @@ import InputCompleter from './InputCompleter'
 import { detectTrigger, matchSlashCommands } from './slashCommands'
 import { buildMentionCandidates, removeToken, extractRunCommand } from './mentions'
 import { shouldFollowBottom } from './chatScroll'
+import { buildHistoryPrompts, filterHistoryPrompts, formatHistoryTime, messageAnchor } from './chatHistory'
 
 const formatSize = bytes => {
   if (!bytes) return ''
@@ -42,6 +43,9 @@ export default function AIPanel() {
   const proposals = useAIStore(s => s.proposals)
   const approveProposal = useAIStore(s => s.approveProposal)
   const discardProposal = useAIStore(s => s.discardProposal)
+  const focusMessageId = useAIStore(s => s.focusMessageId)
+  const focusSeq = useAIStore(s => s.focusSeq)
+  const jumpToMessage = useAIStore(s => s.jumpToMessage)
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const modelRef = useRef(null)
   const roots = useWorkspaceStore(s => s.roots)
@@ -60,6 +64,11 @@ export default function AIPanel() {
   const textareaRef = useRef(null)
   const followBottomRef = useRef(true)
   const [showJumpBottom, setShowJumpBottom] = useState(false)
+  const [historyQuery, setHistoryQuery] = useState('')
+  const [historyActive, setHistoryActive] = useState(0)
+  const [focusedId, setFocusedId] = useState('')
+  const historyPrompts = useMemo(() => buildHistoryPrompts(messages), [messages])
+  const historyItems = useMemo(() => filterHistoryPrompts(historyPrompts, historyQuery), [historyPrompts, historyQuery])
 
   useEffect(() => {
     loadModels()
@@ -83,6 +92,29 @@ export default function AIPanel() {
     }
   }, [messages])
 
+  useEffect(() => {
+    if (tab !== 'chat' || !followBottomRef.current) return
+    const el = listRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [tab])
+
+  useEffect(() => {
+    if (!focusSeq || !focusMessageId || tab !== 'chat') return
+    const el = listRef.current
+    if (!el) return
+    const target = Array.from(el.querySelectorAll('[data-msg-id]')).find(
+      n => n.getAttribute('data-msg-id') === focusMessageId
+    )
+    if (!target) return
+    followBottomRef.current = false
+    setFocusedId(focusMessageId)
+    const top = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16
+    el.scrollTop = Math.max(0, top)
+    setShowJumpBottom(!shouldFollowBottom(el))
+    const timer = setTimeout(() => setFocusedId(''), 2400)
+    return () => clearTimeout(timer)
+  }, [focusSeq, focusMessageId, tab])
+
   const handleListScroll = () => {
     const el = listRef.current
     if (!el) return
@@ -96,6 +128,34 @@ export default function AIPanel() {
     followBottomRef.current = true
     setShowJumpBottom(false)
     if (el) el.scrollTop = el.scrollHeight
+  }
+
+  const jumpToHistory = item => {
+    if (item) jumpToMessage(item.id)
+  }
+
+  const reusePrompt = item => {
+    if (!item) return
+    setTab('chat')
+    setInput(item.content)
+    setCompletion(null)
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }
+
+  const handleHistoryKeyDown = e => {
+    if (e.key === 'ArrowDown' && historyItems.length) {
+      e.preventDefault()
+      setHistoryActive(i => Math.min(historyItems.length - 1, i + 1))
+    } else if (e.key === 'ArrowUp' && historyItems.length) {
+      e.preventDefault()
+      setHistoryActive(i => Math.max(0, i - 1))
+    } else if (e.key === 'Enter' && historyItems.length) {
+      e.preventDefault()
+      jumpToHistory(historyItems[historyActive] || historyItems[0])
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setTab('chat')
+    }
   }
 
   const buildContext = () => {
@@ -254,11 +314,14 @@ export default function AIPanel() {
           <button className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}>
             AI 对话
           </button>
+          <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>
+            历史提问{historyPrompts.length ? ' (' + historyPrompts.length + ')' : ''}
+          </button>
           <button className={tab === 'roots' ? 'active' : ''} onClick={() => setTab('roots')}>
             工作目录
           </button>
         </div>
-        {tab === 'chat' && (
+        {(tab === 'chat' || tab === 'history') && (
           <button
             className="ai-clear"
             disabled={messages.length === 0}
@@ -307,7 +370,11 @@ export default function AIPanel() {
                     </div>
                   </div>
                 ) : (
-                  <div key={m.id || i} className={'chat-msg ' + m.role}>
+                  <div
+                    key={m.id || i}
+                    data-msg-id={messageAnchor(m, i)}
+                    className={'chat-msg ' + m.role + (focusedId === messageAnchor(m, i) ? ' focused' : '')}
+                  >
                     <div className="msg-role">
                       {m.role === 'user' ? '你' : m.role === 'tool' ? '工具' : m.role === 'thinking' ? '思考' : 'AI'}
                     </div>
@@ -418,6 +485,52 @@ export default function AIPanel() {
             </div>
           </div>
         </>
+      ) : tab === 'history' ? (
+        <div className="chat-history">
+          <div className="chat-history-search">
+            <input
+              value={historyQuery}
+              onChange={e => {
+                setHistoryQuery(e.target.value)
+                setHistoryActive(0)
+              }}
+              onKeyDown={handleHistoryKeyDown}
+              placeholder="搜索历史提问…"
+            />
+            <span className="chat-history-count">{historyItems.length} 条</span>
+          </div>
+          <div className="chat-history-list">
+            {historyItems.map((p, i) => (
+              <div
+                key={p.id}
+                className={'chat-history-item' + (i === historyActive ? ' active' : '')}
+                onMouseEnter={() => setHistoryActive(i)}
+                onClick={() => jumpToHistory(p)}
+                title={p.content}
+              >
+                <span className="chat-history-index">#{p.index + 1}</span>
+                <div className="chat-history-body">
+                  <div className="chat-history-text">{p.preview}</div>
+                  <div className="chat-history-meta">{formatHistoryTime(p.ts)}</div>
+                </div>
+                <button
+                  className="chat-history-reuse"
+                  title="填入输入框"
+                  onClick={e => {
+                    e.stopPropagation()
+                    reusePrompt(p)
+                  }}
+                >
+                  ↺
+                </button>
+              </div>
+            ))}
+            {historyItems.length === 0 && (
+              <div className="empty-hint">{historyPrompts.length ? '无匹配的历史提问' : '暂无历史提问'}</div>
+            )}
+          </div>
+          <div className="palette-footer">↑↓ 选择 · Enter 跳转 · Esc 返回对话</div>
+        </div>
       ) : (
         <WorkspaceRootsPanel />
       )}

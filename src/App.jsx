@@ -10,6 +10,8 @@ import { buildCommands } from './components/commands'
 import { useWorkspaceStore } from './store/workspaceStore'
 import { useEditorStore } from './store/editorStore'
 import { useThemeStore } from './store/themeStore'
+import { useAIStore } from './store/aiStore'
+import { buildHistoryPrompts } from './components/chatHistory'
 import { subscribeEvents } from './api'
 
 // App component that manages the layout and functionality of the workbench
@@ -20,6 +22,8 @@ export default function App() {
   const switchWorkspace = useWorkspaceStore(s => s.switchWorkspace)
   const theme = useThemeStore(s => s.theme)
   const toggleTheme = useThemeStore(s => s.toggle)
+  const messages = useAIStore(s => s.messages)
+  const historyPrompts = useMemo(() => buildHistoryPrompts(messages), [messages])
   const leftRef = useRef(null)
   const rightRef = useRef(null)
   const terminalRef = useRef(null)
@@ -93,6 +97,11 @@ export default function App() {
         e.preventDefault()
         setPalette({ open: true, mode: 'commands' })
       }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
+        e.preventDefault()
+        useAIStore.getState().setPanelTab('history')
+        if (rightRef.current?.isCollapsed()) rightRef.current.expand()
+      }
       if (e.key === 'F1') {
         e.preventDefault()
         setPalette({ open: true, mode: 'commands' })
@@ -150,11 +159,17 @@ export default function App() {
         newTerminal: () => emitTerminalCommand('new'),
         splitTerminal: () => emitTerminalCommand('split'),
         showHelp: () => setPalette({ open: true, mode: 'help' }),
+        showHistory: () => {
+          useAIStore.getState().setPanelTab('history')
+          if (rightRef.current?.isCollapsed()) rightRef.current.expand()
+        },
+        historyPrompts,
+        jumpToHistory: id => useAIStore.getState().jumpToMessage(id),
         toggleTheme,
         workspaces,
         switchWorkspace: id => switchWorkspace(id).catch(() => {}),
       }),
-    [workspaces, switchWorkspace, toggleTheme]
+    [workspaces, switchWorkspace, toggleTheme, historyPrompts]
   )
 
   // Render the workbench layout

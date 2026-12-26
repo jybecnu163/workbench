@@ -11,6 +11,7 @@ describe('命令面板', () => {
     assert.ok(keys.includes('Ctrl+Shift+F'))
     assert.ok(keys.includes('Ctrl+S'))
     assert.ok(keys.includes('Ctrl+P'))
+    assert.ok(keys.includes('Ctrl+Shift+H'))
   })
 
   it('filterCommands 支持子串与子序列模糊搜索', () => {
@@ -54,5 +55,21 @@ describe('命令面板', () => {
     })
     commands.find(c => c.id === 'terminal.new').run()
     assert.equal(hit, true)
+  })
+
+  it('buildCommands 生成历史提问跳转项并调用对应动作', () => {
+    let jumped = ''
+    const commands = buildCommands({
+      showHistory: () => {},
+      historyPrompts: [{ id: 'u_1', preview: '解释一下 src/api.js', content: '解释一下 src/api.js' }],
+      jumpToHistory: id => {
+        jumped = id
+      },
+    })
+    assert.ok(commands.some(c => c.id === 'ai.history.open'))
+    const item = commands.find(c => c.id === 'ai.history.u_1')
+    assert.ok(item.title.includes('解释一下 src/api.js'))
+    item.run()
+    assert.equal(jumped, 'u_1')
   })
 })

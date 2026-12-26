@@ -468,12 +468,13 @@
 
 ### `src/store/aiStore.js` — AI 对话状态
 
-状态：`messages`、`streaming`、`status`、`models`、`model`、`modelsError`、`loadingModels`、`panelTab`、`attachedFiles`、`proposals`。
+状态：`messages`、`streaming`、`status`、`models`、`model`、`modelsError`、`loadingModels`、`panelTab`、`attachedFiles`、`attachedRefs`、`proposals`、`focusMessageId`、`focusSeq`。
 
 | 方法                                                                                           | 类型        | 说明                                                                                                     |
 | ---------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
-| `loadMessages()` / `saveMessages()` / `trimMessages()`                                         | 内部 / 导出 | 恢复、防抖持久化与裁剪对话历史（最多 60 条 / 500KB）                                                     |
-| `setPanelTab(panelTab)`                                                                        | Action      | 切换「AI 对话 / 工作目录」标签                                                                           |
+| `loadMessages()` / `saveMessages()` / `trimMessages()`                                         | 内部 / 导出 | 恢复（补齐旧历史用户消息 `id`）、防抖持久化与裁剪对话历史（最多 60 条 / 500KB）                          |
+| `setPanelTab(panelTab)`                                                                        | Action      | 切换「AI 对话 / 历史提问 / 工作目录」标签                                                                |
+| `jumpToMessage(id)`                                                                            | Action      | 切回对话并递增 `focusSeq`，驱动 `AIPanel` 滚动高亮目标消息                                               |
 | `attachFile(file)` / `removeAttachedFile(key)` / `clearAttachedFiles()`                        | Action      | 附件增删                                                                                                 |
 | `clearMessages()`                                                                              | Action      | 清空对话历史并移除本地存储                                                                               |
 | `loadModels()` / `setModel(name)`                                                              | Action      | 加载 Ollama 模型列表 / 设置并持久化选中模型                                                              |
@@ -538,14 +539,14 @@
 
 ### `commands.js` / `CommandPalette.jsx` — 命令面板与快捷键帮助
 
-`SHORTCUTS` 集中列出实际快捷键；`matchCommand`/`filterCommands` 支持子串与子序列模糊匹配；`buildCommands(actions)` 汇总面板切换、目录树/搜索/Git 标签、保存、终端新建/分屏、主题切换、工作区切换与帮助；`CommandPalette` 支持 ↑↓/Enter/Esc 与快捷键帮助视图。
+`SHORTCUTS` 集中列出实际快捷键（含 `Ctrl+Shift+H` 打开 AI 历史提问列表）；`matchCommand`/`filterCommands` 支持子串与子序列模糊匹配；`buildCommands(actions)` 汇总面板切换、目录树/搜索/Git 标签、保存、终端新建/分屏、主题切换、工作区切换、历史提问列表与「跳转提问：…」命令项（最多 50 条）；`CommandPalette` 支持 ↑↓/Enter/Esc 与快捷键帮助视图。
 
 ### `AIPanel.jsx` — AI 对话面板
 
-| 方法/组件           | 类型 | 说明                                                                                                                            |
-| ------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `formatSize(bytes)` | 内部 | 格式化模型体积（MB/GB）                                                                                                         |
-| `AIPanel()`         | 组件 | 「AI 对话 / 工作目录」切换、对话消息流、文件选择列表（`file-picker`）、模型选择器、附件区、提案确认与上下文组装（`handleSend`） |
+| 方法/组件           | 类型 | 说明                                                                                                                                                                                           |
+| ------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `formatSize(bytes)` | 内部 | 格式化模型体积（MB/GB）                                                                                                                                                                        |
+| `AIPanel()`         | 组件 | 「AI 对话 / 历史提问 / 工作目录」切换、对话消息流（`data-msg-id` 锚点与高亮）、历史提问搜索与快捷跳转、文件选择列表（`file-picker`）、模型选择器、附件区、提案确认与上下文组装（`handleSend`） |
 
 ### `WorkspaceRootsPanel.jsx` — 工作区与工作目录管理面板
 
@@ -584,6 +585,7 @@
 | `mentions.js`        | `matchMention`、`matchPathQuery`（逐段前缀匹配）、`collectFileCandidates`/`collectDirCandidates`（支持 `mentionIndex` 与路径匹配）/`collectRootCandidates`/`collectGitCandidates`/`collectSearchCandidates`/`collectTerminalCandidates`/`collectRunCandidates`、`buildMentionCandidates`、`extractRunCommand`、`removeToken` |
 | `terminalTail.js`    | `registerTailReader`、`readTerminalTail`、`getTerminalTail`、`sanitizeTerminalText`（脱敏 + 截断）、`listTailSessions`                                                                                                                                                                                                       |
 | `chatScroll.js`      | `shouldFollowBottom`（距底部 60px 内视为贴底）、`BOTTOM_THRESHOLD`；供 `AIPanel` 智能跟随流式输出                                                                                                                                                                                                                            |
+| `chatHistory.js`     | `messageAnchor`、`buildHistoryPrompts`（提取用户提问，最新在前）、`matchHistoryPrompt`/`filterHistoryPrompts`（子串优先模糊过滤）、`formatHistoryTime`、`MAX_HISTORY_ITEMS`                                                                                                                                                  |
 
 `src/store/` 另新增 `searchStore.js`（最近搜索命中，限 30 条）、`terminalStore.js`（终端会话元信息）；`workspaceStore.js` 增 `mentionIndex` 与 `loadMentionIndex(rootId)`（按需加载扁平索引，切换工作区/`invalidateTree` 时失效）。
 
@@ -591,15 +593,15 @@
 
 ## 八、汇总统计
 
-| 分类           | 文件数 | 说明                                                                                                                                                               |
-| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js`                      |
-| 构建配置       | 1      | `vite.config.js`                                                                                                                                                   |
-| 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                                      |
-| AI 模块        | 12     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、写提案兜底、查找并打开、聚合出口                                                                   |
-| 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                                               |
-| 前端入口与工具 | 11     | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`、`slashCommands.js`、`mentions.js`、`terminalTail.js`、`chatScroll.js` |
-| 前端状态管理   | 7      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`、`searchStore`、`terminalStore`                                                             |
-| 前端组件       | 17     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/输入补全/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`、`InputCompleter.jsx`）       |
+| 分类           | 文件数 | 说明                                                                                                                                                                                 |
+| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js`                                        |
+| 构建配置       | 1      | `vite.config.js`                                                                                                                                                                     |
+| 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                                                        |
+| AI 模块        | 12     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、写提案兜底、查找并打开、聚合出口                                                                                     |
+| 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                                                                 |
+| 前端入口与工具 | 12     | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`、`slashCommands.js`、`mentions.js`、`terminalTail.js`、`chatScroll.js`、`chatHistory.js` |
+| 前端状态管理   | 7      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`、`searchStore`、`terminalStore`                                                                               |
+| 前端组件       | 17     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/输入补全/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`、`InputCompleter.jsx`）                         |
 
-合计 77 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 12 + 路由 8 = `server/` 41 个；前端入口与工具 11 + 状态管理 7 + 组件 17 = `src/` 35 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 37 个测试文件、176 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
+合计 78 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 12 + 路由 8 = `server/` 41 个；前端入口与工具 12 + 状态管理 7 + 组件 17 = `src/` 36 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 38 个测试文件、182 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。

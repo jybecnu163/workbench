@@ -9,6 +9,7 @@ export const SHORTCUTS = [
   { keys: 'Ctrl+Shift+F', desc: '打开全局搜索' },
   { keys: 'Ctrl+S', desc: '保存当前文件' },
   { keys: 'Ctrl+P / Ctrl+Shift+P / F1', desc: '打开命令面板' },
+  { keys: 'Ctrl+Shift+H', desc: '打开 AI 历史提问列表' },
   { keys: '?', desc: '查看快捷键帮助' },
 ]
 
@@ -69,6 +70,23 @@ export function buildCommands(actions) {
       title: '切换工作区：' + w.name,
       category: '工作区',
       run: () => actions.switchWorkspace(w.id),
+    })),
+    ...(actions.showHistory
+      ? [
+          {
+            id: 'ai.history.open',
+            title: '打开 AI 历史提问列表',
+            category: 'AI',
+            keys: 'Ctrl+Shift+H',
+            run: actions.showHistory,
+          },
+        ]
+      : []),
+    ...(actions.historyPrompts || []).slice(0, 50).map(p => ({
+      id: 'ai.history.' + p.id,
+      title: '跳转提问：' + p.preview,
+      category: 'AI 历史',
+      run: () => actions.jumpToHistory?.(p.id),
     })),
   ]
 }

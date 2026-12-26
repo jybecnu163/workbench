@@ -19,7 +19,9 @@ function loadMessages() {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(m => m && typeof m.content === 'string' && (m.content.length > 0 || m.role === 'user'))
+    return parsed
+      .filter(m => m && typeof m.content === 'string' && (m.content.length > 0 || m.role === 'user'))
+      .map((m, i) => (m.role === 'user' && !m.id ? { ...m, id: 'u_' + i } : m))
   } catch {
     return []
   }
@@ -38,6 +40,8 @@ export const useAIStore = create((set, get) => ({
   attachedFiles: [], // 已附加的文件列表
   attachedRefs: [], // 非文件类 @ 引用 chip（目录/工作区/git/搜索/终端/命令等，T-25~T-30 扩展）
   proposals: [], // 待用户确认的破坏性操作提案
+  focusMessageId: '', // 历史提问快捷跳转的目标消息锚点
+  focusSeq: 0, // 跳转递增序号，重复点击同一条也能触发
 
   // 移除一个待确认提案（批准或丢弃后调用）
   removeProposal(id) {
@@ -125,7 +129,12 @@ export const useAIStore = create((set, get) => ({
   // 手动清空对话历史，并移除本地存储
   clearMessages() {
     localStorage.removeItem(MESSAGES_KEY)
-    set({ messages: [], status: '' })
+    set({ messages: [], status: '', focusMessageId: '', focusSeq: 0 })
+  },
+
+  // 从历史提问列表/命令面板跳转到对话中的指定消息
+  jumpToMessage(id) {
+    set(s => ({ panelTab: 'chat', focusMessageId: id || '', focusSeq: s.focusSeq + 1 }))
   },
 
   // 加载可用的 AI 模型
@@ -168,8 +177,8 @@ export const useAIStore = create((set, get) => ({
     if (activeController) activeController.abort()
     const controller = new AbortController()
     activeController = controller
-    const userMsg = { role: 'user', content }
     const suffix = Date.now() + '_' + Math.random().toString(36).slice(2)
+    const userMsg = { id: 'u_' + suffix, role: 'user', content, ts: Date.now() }
     const assistantId = 'a_' + suffix
     const thinkingId = 't_' + suffix
     const aiMsg = { id: assistantId, role: 'assistant', content: '' }
