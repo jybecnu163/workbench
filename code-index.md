@@ -308,6 +308,13 @@
 | `validateCommand(command, root)` | 导出 | 校验命令白名单、危险命令/参数、npm/npx 子命令与脚本白名单、只读目录                            |
 | `runCommand(root, command)`      | 导出 | `execFile` 参数数组在授权根目录执行，输出截断 8000 字符、超时 10 秒，返回 `{ok, output, code}` |
 
+### `server/ai/write-fallback.js` — 无工具调用时的写提案兜底解析
+
+| 名称                           | 类型 | 说明                                                                                                        |
+| ------------------------------ | ---- | ----------------------------------------------------------------------------------------------------------- |
+| `parsePathLabeledBlocks(text)` | 导出 | 解析「路径标注 + 代码块」配对（支持 `###`/`**`/`文件：` 前缀与 ` ```lang:path `），返回 `[{path, content}]` |
+| `claimsFileWritten(text)`      | 导出 | 检测回复是否声称「已创建/已写入/已保存」，用于识别虚假落盘                                                  |
+
 `server/ai/prompts.js` 另导出 `buildDirNote` / `buildRootNote` / `buildGitNote` / `buildSearchNote` / `buildTerminalNote`（`@dir`/`@root`/`@git`/`@search`/`@terminal` 上下文摘要）；`server/ai/chat.js` 导出 `authorizedRoots` 并按 `priorityRoots` 排序。
 
 ---
@@ -580,10 +587,10 @@
 | 后端入口与配置 | 9      | `index.js`、`auth.js`、`shutdown.js`、`atomic-write.js`、`config-dir.js`、`single-instance.js`、`logger.js`、`config.js`、`format-service.js`                      |
 | 构建配置       | 1      | `vite.config.js`                                                                                                                                                   |
 | 后端服务层     | 12     | 工作区、路径护栏、监听、Git 状态/操作、搜索、文件服务、终端等                                                                                                      |
-| AI 模块        | 10     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、聚合出口                                                                                           |
+| AI 模块        | 11     | 编排、通信、提示词、解析、工具、diff、提案、写盘标记、受控命令、写提案兜底、聚合出口                                                                               |
 | 后端路由       | 8      | REST、SSE、WebSocket                                                                                                                                               |
 | 前端入口与工具 | 11     | `main.jsx`、`App.jsx`、`api.js`、`editor/setup.js`、`format.js`、`diff.js`、`large-file.js`、`slashCommands.js`、`mentions.js`、`terminalTail.js`、`chatScroll.js` |
 | 前端状态管理   | 7      | `workspaceStore`、`editorStore`、`aiStore`、`themeStore`、`toastStore`、`searchStore`、`terminalStore`                                                             |
 | 前端组件       | 17     | 左侧/搜索/Git/编辑/冲突/提案/命令面板/输入补全/AI/工作目录/终端/通知等（含 `git-status-map.js`、`commands.js`、`terminalSessions.js`、`InputCompleter.jsx`）       |
 
-合计 75 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 10 + 路由 8 = `server/` 39 个；前端入口与工具 11 + 状态管理 7 + 组件 17 = `src/` 35 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 35 个测试文件、164 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。
+合计 76 个 JS/JSX 源文件（后端入口与配置 9 + 服务层 12 + AI 11 + 路由 8 = `server/` 40 个；前端入口与工具 11 + 状态管理 7 + 组件 17 = `src/` 35 个；根目录 `vite.config.js`、`eslint.config.js` 2 个，其中 `vite.config.js` 见构建配置行）；对应 36 个测试文件、168 个测试用例。类中仅自定义错误类 `FileConflictError`；其余以模块函数、React 函数组件与 Zustand store action 形式组织。

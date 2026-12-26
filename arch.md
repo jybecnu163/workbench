@@ -213,7 +213,7 @@ server/
 ├─ pty-service.js            spawnTerminal / cwdHook：node-pty 启动与 OSC 7 注入
 ├─ ai/
 │  ├─ index.js               聚合导出 chatStream / listModels
-│  ├─ chat.js                授权校验、上下文拼装、多轮工具调用、中止与超时、代码块兜底落盘
+│  ├─ chat.js                授权校验、上下文拼装、多轮工具调用、中止与超时、写提案兜底
 │  ├─ ollama.js              createSender / listModels / streamOnce（支持中止与超时）
 │  ├─ prompts.js             buildSystemPrompt / buildAttachmentNote
 │  ├─ parsers.js             JSON/松散工具对象/文本工具调用/代码块解析
@@ -221,7 +221,8 @@ server/
 │  ├─ diff.js                computeDiffHunks / applySelectedHunks / buildDiff（LCS 分块）
 │  ├─ proposals.js           createProposal / approveProposal / discardProposal（TTL 10 分钟）
 │  ├─ write-source.js        markAiWrite / consumeAiWrite / clearAiWrites（AI 写盘来源标记）
-│  └─ run-command.js         parseCommand / validateCommand / runCommand（白名单 + execFile + 输出截断）
+│  ├─ run-command.js         parseCommand / validateCommand / runCommand（白名单 + execFile + 输出截断）
+│  └─ write-fallback.js      parsePathLabeledBlocks / claimsFileWritten（无工具调用时的写提案兜底解析）
 └─ routes/
    ├─ health.js  git.js  workspace.js  fs.js  search.js  events.js  ai.js  terminal.js
 ```
@@ -320,7 +321,7 @@ event: error          data: {"message":"..."}
    - 消息列表滚动由 `chatScroll.shouldFollowBottom` 控制：`AIPanel` 仅在用户贴近底部（60px 内）时随流式 `messages` 自动滚到底，上拉阅读历史即暂停跟随并显示「↓ 回到底部」按钮，发送新消息或点击按钮恢复跟随。
    - `run_command` 与 `@run <命令>` 走 `run-command.js`：`parseCommand` 拒绝 shell 元字符、`validateCommand` 校验白名单与危险命令（含 npm/npx 子命令与脚本白名单）、`runCommand` 以 `execFile` 参数数组在授权非只读根目录执行并截断输出（8000 字符 / 10 秒超时），且必须先经提案确认，取消则不执行。
 5. 写操作先生成带 LCS 分块 diff 的提案（`createProposal`，TTL 10 分钟）而非直接落盘；`ProposalDialog` 支持逐块勾选，`approveProposal` 写盘前重新比对磁盘内容防止覆盖人工改动，仅应用选中 hunks。写盘后 `markAiWrite` 登记来源，让 watcher 标记该次 `file-change` 为 `source:'ai'`。
-6. 若模型只输出完整代码块而未调用写工具，`chat.js` 结合 `ACTION_RE` 与附件上下文执行代码块兜底落盘（`AI_CODEBLOCK_FALLBACK=1` 开启）。
+6. 若模型未调用写工具却只打印内容并声称「已创建/已写入」，`chat.js` 由 `write-fallback.js` 的 `parsePathLabeledBlocks` 解析「路径标注 + 代码块」配对（不依赖附件），逐个生成 `write_file` 待确认提案并推送澄清消息；无路径标注时强制再试一轮要求调用 `write_file`；检测到虚假完成声明但全程未落盘时给出明确提示。系统提示词与提案回传消息均要求模型如实告知「已生成待确认提案，请确认」而非「文件已创建」。`AI_CODEBLOCK_FALLBACK=1` 另开启仅针对附件目标的单文件代码块落盘。
 
 ## 5.4 终端会话与 cwd 持久化
 
